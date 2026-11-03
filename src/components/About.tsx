@@ -22,54 +22,52 @@ export function About() {
             </h1>
 
             <Section title="What is a West Marches Campaign?">
-                <h3>In short, a "one-shot engine"</h3>
+                <p>
+                    Each session is a <strong>one-shot</strong>: the party leaves town, takes on one quest, and comes back by the end of the night. There is
+                    no fixed group. Whoever signs up for a quest plays that session.
+                </p>
                 <ComparisonTable />
             </Section>
 
             <Section title="What is a Hex Crawl?">
                 <p>
-                    A hex crawl is an exploration-focused style of play where the game world is mapped on a <strong>hexagonal grid</strong>. Each hex represents
-                    a region of terrain
+                    The world is a map of <strong>hexes</strong>. Each hex is one patch of terrain. What that means at the table:
                 </p>
                 <ul>
                     <li>
-                        <strong>Fog of war.</strong> Players start with a mostly blank map. As they explore, hexes are revealed and filled in with terrain.
-                        Unknown territory is dangerous and exciting.
+                        <strong>The map starts blank.</strong> Hexes are revealed as parties explore them.
                     </li>
                     <li>
-                        <strong>Random encounters.</strong> Each terrain type and danger tier has its own encounter table. Travel is never routine — anything
-                        from a pack of wolves to a wandering dragon might cross your path.
+                        <strong>Travel is risky.</strong> Every terrain type and danger tier has its own random encounters.
                     </li>
                     <li>
-                        <strong>Resource management.</strong> Supplies, rations, and rest matter. Pushing deeper into the wilderness means committing resources
-                        and accepting risk. Knowing when to turn back is a real strategic decision.
+                        <strong>Supplies matter.</strong> Rations and rest run out. Knowing when to turn back is part of the game.
                     </li>
                     <li>
-                        <strong>Player cartography.</strong> Part of the fun is building the map as you go. Sharing knowledge is how the players build
-                        collective understanding of the world.
+                        <strong>What you learn, everyone learns.</strong> Discoveries go on the shared map for all players.
                     </li>
                     <li>
-                        <strong>Meaningful choices.</strong> Every hex you enter is a choice. Go east toward the mountains where rumors say a dragon lairs? Or
-                        south through the safer plains to reach the abandoned city? The map itself becomes a decision-making tool.
+                        <strong>You pick the route.</strong> Where you go next is your call, and the map is how you decide.
                     </li>
                 </ul>
             </Section>
 
-            <Section title="Why Combine Them?">
-                <p>
-                    West Marches and hex crawls are a natural pairing. The player-driven scheduling of West Marches means different groups can explore different
-                    parts of the map independently. One party might push north into the frozen wastes while another investigates ruins to the east.
-                </p>
-                <p>
-                    This app serves as the shared map and quest board for our campaign. Admins set up the terrain and place quests with start and end points.
-                    Players browse available quests, sign up for the ones that interest them, and coordinate a date to play. The map updates in real time as the
-                    world is explored and quests are completed.
-                </p>
+            <Section title="How to Join a Game">
+                <ol>
+                    <li>
+                        Open <strong>Guild &rarr; Bounty Board</strong> or click a quest on the <strong>Map</strong>.
+                    </li>
+                    <li>
+                        Click <strong>Join</strong> on a quest that interests you.
+                    </li>
+                    <li>Agree on a date with the others who joined.</li>
+                    <li>Play. The map updates as hexes are explored and quests are completed.</li>
+                </ol>
             </Section>
 
             <Section title="Homebrew Rules">
                 <p>
-                    Beyond 5.5e standard, these are the only mechanical changes:
+                    Everything else follows standard 5.5e rules.
                 </p>
 
                 <h3 style={{ fontSize: 16, color: "#e8e8f0", marginTop: 20, marginBottom: 8 }}>

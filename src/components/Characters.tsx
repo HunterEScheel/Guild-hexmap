@@ -27,9 +27,17 @@ export function Characters() {
                         All characters start at <strong>level 1</strong>.
                     </li>
                     <li>
-                        <strong>Ability scores:</strong> roll <strong>4d6 drop lowest</strong> three times — those are 3 of your stats. The other 3 stats are
-                        each derived by the mirror formula <strong>22 &minus; roll</strong>, pairing with one of your rolled values so each pair averages 11.
-                        You then <strong>assign the 6 numbers to STR, DEX, CON, INT, WIS, CHA in whatever order you choose</strong>.
+                        <strong>Ability scores:</strong>
+                        <ol>
+                            <li>
+                                Roll <strong>4d6, drop the lowest die</strong>. Do this 3 times.
+                            </li>
+                            <li>
+                                For each roll, add a second score equal to <strong>22 &minus; that roll</strong>. You now have 6 scores.
+                            </li>
+                            <li>Assign the 6 scores to STR, DEX, CON, INT, WIS, and CHA however you like.</li>
+                        </ol>
+                        <em>Example:</em> rolls of 15, 12, 9 give 7, 10, 13. Your six scores are 15, 13, 12, 10, 9, 7.
                     </li>
                     <li>
                         Use <strong>standard equipment</strong> from your class and background, plus <strong>10 gold</strong> starting money.
@@ -62,12 +70,19 @@ export function Characters() {
                 </p>
                 <ul>
                     <li>
-                        <strong>Train</strong> — work toward proficiency in a tool or language. It takes <strong>60 days</strong> to gain proficiency. Each day
-                        you train with a professional counts for 2 days. Training with a professional costs <strong>1 gp per day</strong>. Self-taught training
-                        is possible if materials are available, but takes twice as long. Downtime days do not need to be consecutive.
+                        <strong>Train</strong> — gain proficiency in a tool or language.
+                        <ul>
+                            <li>
+                                <strong>With a trainer:</strong> 30 days, <strong>1 gp per day</strong>.
+                            </li>
+                            <li>
+                                <strong>Self-taught:</strong> 60 days, free, but you need the materials.
+                            </li>
+                            <li>Days don't have to be in a row.</li>
+                        </ul>
                     </li>
                     <li>
-                        <strong>Shop</strong> — cost depends on what you buy. A list will be available after the first session.
+                        <strong>Shop</strong> — buy gear from <strong>Guild &rarr; Shop</strong>. Prices vary by item.
                     </li>
                 </ul>
             </Section>
@@ -75,14 +90,14 @@ export function Characters() {
             <Section title="Death and Replacements">
                 <ul>
                     <li>
-                        The Holdfast can cast <strong>Revivify</strong> on a body that is still in condition to be revived.
+                        The <strong>Holdfast</strong> (the home town) can cast <strong>Revivify</strong> on a body that is still in condition to be revived.
                     </li>
                     <li>
                         Replacement PCs start at <strong>level 1</strong> by default. This may change later.
                     </li>
                     <li>
-                        <strong>Entering play:</strong> your new character walked into the Holdfast looking for work. It's a refugee town. Nobody asks
-                        questions.
+                        <strong>Entering play:</strong> your new character shows up at the Holdfast looking for work. It's a refugee town, so nobody
+                        asks questions.
                     </li>
                 </ul>
             </Section>
