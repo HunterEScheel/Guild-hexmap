@@ -11,12 +11,18 @@ of `*.jaeg.click`.
 ## Where the backend lives
 
 The map shares one Supabase project with the other jaeg.click apps. Everything it owns
-is prefixed `hexmap_` so it can sit alongside them. This repo holds only the web
+lives in its own `hexmap` schema so it can sit alongside them: tables and RPCs are
+named without a prefix (`hexmap.quests`, `hexmap.join_quest`), and the client reaches
+them with `supabase.schema("hexmap")`. `hexmap` must be listed under the project's
+exposed schemas (Project Settings > Data API) or PostgREST will not serve it. Older
+migrations and notes below still say `hexmap_quests` and so on: that was the name in
+`public` before `hexmap_0006_own_schema.sql` moved it. This repo holds only the web
 client; the schema and Edge Functions live in the `supabase/` folder of
 [HunterEScheel/jaeg.click](https://github.com/HunterEScheel/jaeg.click):
 
 - **Migrations:** `hexmap_0001_init.sql`, `hexmap_0002_lockdown.sql`,
-  `hexmap_0003_schema_catchup.sql`, `hexmap_0004_discord_message_id.sql`, in that
+  `hexmap_0003_schema_catchup.sql`, `hexmap_0004_discord_message_id.sql`,
+  `hexmap_0005_purchase_shop_item_buyer.sql`, `hexmap_0006_own_schema.sql`, in that
   order.
 - **Edge Functions:** `admin-action`, `generate-quests`, `discord-quest-sync`,
   `discord-finding-post`, `npc-quest-report`. Their secrets are set on the shared
@@ -69,7 +75,7 @@ the table:
 ```sql
 select column_name
 from information_schema.columns
-where table_schema = 'public' and table_name = 'hexmap_quests'
+where table_schema = 'hexmap' and table_name = 'quests'
 order by column_name;
 ```
 
@@ -79,8 +85,8 @@ jaeg.click repo so the next person starts level.
 
 ## Realtime
 
-The live-update subscriptions filter on table name (`table: "hexmap_quests"` and so
-on), so those names have to match the tables exactly — they are not routed through the
+The live-update subscriptions filter on schema and table name (`schema: "hexmap",
+table: "quests"` and so on), so those names have to match the tables exactly — they are not routed through the
 `.from()` calls and will silently stop updating if the two drift apart.
 
 ## Anonymous players, one signed-in admin

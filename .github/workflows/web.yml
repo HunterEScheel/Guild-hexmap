@@ -37,7 +37,7 @@ jobs:
         run: |
           # A table name rather than UI copy: a canary that will not go stale
           # the next time a button is reworded.
-          if ! grep -q "hexmap_quests" dist/assets/*.js; then
+          if ! grep -q "quest_findings" dist/assets/*.js; then
             echo "The bundle has no application code in it." >&2
             exit 1
           fi

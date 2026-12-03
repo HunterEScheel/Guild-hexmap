@@ -128,7 +128,7 @@ export async function fetchEquipment(): Promise<EquipmentItem[]> {
 
 export async function fetchShopInventory(): Promise<ShopItem[]> {
   const { data, error } = await supabase
-    .from("hexmap_shop_inventory")
+    .schema("hexmap").from("shop_inventory")
     .select("*")
     .gt("quantity", 0)
     .order("rarity")
@@ -154,7 +154,7 @@ export async function fetchShopInventory(): Promise<ShopItem[]> {
 
 export async function fetchRestockRules(): Promise<RestockRule[]> {
   const { data } = await supabase
-    .from("hexmap_shop_restock_rules")
+    .schema("hexmap").from("shop_restock_rules")
     .select("*")
     .order("item_name");
 
@@ -200,7 +200,7 @@ export async function deleteRestockRule(id: string): Promise<void> {
 
 export async function fetchRestockSettings(): Promise<RestockSettings[]> {
   const { data } = await supabase
-    .from("hexmap_shop_restock_settings")
+    .schema("hexmap").from("shop_restock_settings")
     .select("*")
     .order("rarity");
 
@@ -593,7 +593,7 @@ export async function purchaseItem(
 ): Promise<void> {
   // Player-facing: goes through a Postgres RPC that decrements or deletes
   // and logs the purchase into shop_purchases with the buyer's name.
-  const { error } = await supabase.rpc("hexmap_purchase_shop_item", {
+  const { error } = await supabase.schema("hexmap").rpc("purchase_shop_item", {
     p_id: id,
     p_buyer: buyer ?? null,
   });
@@ -619,7 +619,7 @@ export async function purchaseEquipment(
   if (item.stealth) parts.push(item.stealth);
   if (item.strength) parts.push(item.strength);
 
-  const { error } = await supabase.rpc("hexmap_purchase_equipment", {
+  const { error } = await supabase.schema("hexmap").rpc("purchase_equipment", {
     p_buyer: buyer,
     p_item_index: item.index,
     p_item_name: item.name,
@@ -638,7 +638,7 @@ export async function sellPurchase(
   id: string,
   player: string
 ): Promise<number> {
-  const { data, error } = await supabase.rpc("hexmap_sell_purchase", {
+  const { data, error } = await supabase.schema("hexmap").rpc("sell_purchase", {
     p_id: id,
     p_player: player,
   });
@@ -651,7 +651,7 @@ export async function disposePurchase(
   id: string,
   player: string
 ): Promise<void> {
-  const { error } = await supabase.rpc("hexmap_dispose_purchase", {
+  const { error } = await supabase.schema("hexmap").rpc("dispose_purchase", {
     p_id: id,
     p_player: player,
   });
@@ -660,7 +660,7 @@ export async function disposePurchase(
 
 export async function fetchShopPurchases(): Promise<PurchasedItem[]> {
   const { data, error } = await supabase
-    .from("hexmap_shop_purchases")
+    .schema("hexmap").from("shop_purchases")
     .select("*")
     .order("purchased_at", { ascending: false });
   if (error) {
