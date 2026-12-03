@@ -16,8 +16,9 @@ there is no parent domain, and the session stays on `localhost`.
 
 ## Backend
 
-The map uses a Supabase project it shares with the other jaeg.click apps, which is why
-everything it touches is prefixed `hexmap_`. Its schema (the `hexmap_*` migrations) and
+The map uses a Supabase project it shares with the other jaeg.click apps, so its tables
+and RPCs live in their own `hexmap` schema (`hexmap.quests`, `hexmap.join_quest`, ...),
+which has to be in the project's exposed schemas. Its schema (the `hexmap_*` migrations) and
 Edge Functions (`admin-action`, `generate-quests`, `npc-quest-report`,
 `discord-quest-sync`, `discord-finding-post`) live in the `supabase/` folder of
 [HunterEScheel/jaeg.click](https://github.com/HunterEScheel/jaeg.click). This repo is
@@ -39,7 +40,7 @@ the Supabase Auth redirect allow-list has to include the map's URLs (production 
 `src/supabase.ts` throws at module load when either variable is missing. At build time
 they are inlined, so without them every module that imports the client becomes
 unreachable and the bundler drops the app while still exiting 0. CI builds with
-placeholders and then checks the bundle contains a `hexmap_` table name.
+placeholders and then checks the bundle contains a hexmap table name.
 
 ## Commands
 

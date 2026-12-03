@@ -1,8 +1,9 @@
 import { createBrowserClient } from '@supabase/ssr';
 
 /**
- * The map lives in a Supabase project it shares with other apps, which is why every
- * table, RPC and realtime channel it touches is prefixed `hexmap_`. The schema and
+ * The map lives in a Supabase project it shares with other apps, so everything it owns
+ * sits in its own `hexmap` schema: query it with `supabase.schema("hexmap")`, and
+ * subscribe to realtime with `schema: "hexmap"`. The schema and
  * Edge Functions are kept in the jaeg.click repo, not here.
  *
  * Players use it without signing in — they identify themselves by name — so their

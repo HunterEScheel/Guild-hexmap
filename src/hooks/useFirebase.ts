@@ -19,7 +19,7 @@ export function useHexData(): Map<string, HexData> {
   useEffect(() => {
     // Initial fetch
     supabase
-      .from("hexmap_hexes")
+      .schema("hexmap").from("hexes")
       .select("*")
       .then(({ data }) => {
         if (data) {
@@ -43,7 +43,7 @@ export function useHexData(): Map<string, HexData> {
       .channel("hexes-changes")
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "hexmap_hexes" },
+        { event: "*", schema: "hexmap", table: "hexes" },
         (payload) => {
           setHexes((prev) => {
             const next = new Map(prev);
@@ -90,7 +90,7 @@ export function useQuests(): Quest[] {
     // arrive first. Non-completed quests (completed_at is null) sort to
     // the end and are re-grouped client-side by status.
     supabase
-      .from("hexmap_quests")
+      .schema("hexmap").from("quests")
       .select("*")
       .order("completed_at", { ascending: false, nullsFirst: false })
       .then(({ data }) => {
@@ -104,7 +104,7 @@ export function useQuests(): Quest[] {
       .channel("quests-changes")
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "hexmap_quests" },
+        { event: "*", schema: "hexmap", table: "quests" },
         (payload) => {
           setQuests((prev) => {
             if (payload.eventType === "DELETE") {
@@ -339,7 +339,7 @@ export async function joinQuest(
   playerName: string,
   scheduledDate?: string
 ): Promise<void> {
-  const { error } = await supabase.rpc("hexmap_join_quest", {
+  const { error } = await supabase.schema("hexmap").rpc("join_quest", {
     p_quest_id: questId,
     p_player_name: playerName,
     p_scheduled_date: scheduledDate ?? null,
@@ -352,7 +352,7 @@ export async function leaveQuest(
   questId: string,
   playerName: string
 ): Promise<void> {
-  const { error } = await supabase.rpc("hexmap_leave_quest", {
+  const { error } = await supabase.schema("hexmap").rpc("leave_quest", {
     p_quest_id: questId,
     p_player_name: playerName,
   });
@@ -364,7 +364,7 @@ export async function setQuestActive(
   questId: string,
   playerName: string
 ): Promise<void> {
-  const { error } = await supabase.rpc("hexmap_set_quest_active", {
+  const { error } = await supabase.schema("hexmap").rpc("set_quest_active", {
     p_quest_id: questId,
     p_player_name: playerName,
   });
@@ -428,7 +428,7 @@ export function useInitiative(): InitiativeEntry[] {
 
   useEffect(() => {
     supabase
-      .from("hexmap_initiative_tracker")
+      .schema("hexmap").from("initiative_tracker")
       .select("*")
       .order("initiative", { ascending: false })
       .then(({ data }) => {
@@ -439,7 +439,7 @@ export function useInitiative(): InitiativeEntry[] {
       .channel("initiative-changes")
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "hexmap_initiative_tracker" },
+        { event: "*", schema: "hexmap", table: "initiative_tracker" },
         (payload) => {
           setEntries((prev) => {
             let next: InitiativeEntry[];
@@ -475,7 +475,7 @@ export async function addInitiativeEntry(
   isCreature: boolean,
   stats?: { hp?: number; ac?: number; cr?: number }
 ): Promise<void> {
-  await supabase.from("hexmap_initiative_tracker").insert({
+  await supabase.schema("hexmap").from("initiative_tracker").insert({
     name,
     initiative,
     is_creature: isCreature,
@@ -522,7 +522,7 @@ export function useCharacters(): Map<string, Character> {
 
   useEffect(() => {
     supabase
-      .from("hexmap_characters")
+      .schema("hexmap").from("characters")
       .select("*")
       .then(({ data }) => {
         if (data) {
@@ -539,7 +539,7 @@ export function useCharacters(): Map<string, Character> {
       .channel("characters-changes")
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "hexmap_characters" },
+        { event: "*", schema: "hexmap", table: "characters" },
         (payload) => {
           setCharacters((prev) => {
             const next = new Map(prev);
@@ -575,7 +575,7 @@ export async function saveCharacter(
   armorClass: number | null,
   gold: number
 ): Promise<void> {
-  const { error } = await supabase.rpc("hexmap_save_character", {
+  const { error } = await supabase.schema("hexmap").rpc("save_character", {
     p_old_name: oldName,
     p_new_name: newName.trim(),
     p_hp: hitPoints,
@@ -604,7 +604,7 @@ export function useQuestFindings(): QuestFinding[] {
 
   useEffect(() => {
     supabase
-      .from("hexmap_quest_findings")
+      .schema("hexmap").from("quest_findings")
       .select("*")
       .order("created_at", { ascending: true })
       .then(({ data }) => {
@@ -615,7 +615,7 @@ export function useQuestFindings(): QuestFinding[] {
       .channel("quest-findings-changes")
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "hexmap_quest_findings" },
+        { event: "*", schema: "hexmap", table: "quest_findings" },
         (payload) => {
           setFindings((prev) => {
             if (payload.eventType === "DELETE") {
@@ -654,7 +654,7 @@ export async function createQuestFinding(
   // Route through the RPC so the server can enforce that the author is
   // actually on the quest's party (and clamp string lengths). Admins post
   // as a party member from the UI dropdown, so this path serves everyone.
-  const { data, error } = await supabase.rpc("hexmap_create_quest_finding", {
+  const { data, error } = await supabase.schema("hexmap").rpc("create_quest_finding", {
     p_quest_id: questId,
     p_author: author,
     p_hex_col: hexCol,
@@ -668,7 +668,7 @@ export async function createQuestFinding(
 }
 
 export async function deleteQuestFinding(id: string): Promise<void> {
-  await supabase.from("hexmap_quest_findings").delete().eq("id", id);
+  await supabase.schema("hexmap").from("quest_findings").delete().eq("id", id);
 }
 
 /**
