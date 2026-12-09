@@ -11,6 +11,10 @@ import type {
   QuestFinding,
   QuestSuggestion,
   Landmark,
+  NpcCategory,
+  NpcConfig,
+  GeneratedNpc,
+  SavedNpc,
 } from "../types/index";
 import { edgeKey, type HexEdge } from "../utils/hexMath";
 
@@ -329,6 +333,62 @@ export async function setHexLandmarkName(
 /** Admin-only. Puts a river on a border, or takes it off. `edge` must be canonical. */
 export async function setRiver(edge: HexEdge, present: boolean): Promise<void> {
   await callAdminAction("set_river", { ...edge, present });
+}
+
+/**
+ * Admin-only. The NPC generator's lists. Row-level security only lets the
+ * signed-in admin read the row, so anyone else gets an empty configuration.
+ */
+export async function fetchNpcConfig(): Promise<NpcConfig> {
+  const { data, error } = await supabase
+    .schema("hexmap").from("npc_config")
+    .select("categories, first_names, last_names")
+    .eq("id", 1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return {
+    categories: Array.isArray(data?.categories) ? (data.categories as NpcCategory[]) : [],
+    firstNames: (data?.first_names as string[] | null) ?? [],
+    lastNames: (data?.last_names as string[] | null) ?? [],
+  };
+}
+
+/** Admin-only. Saves the whole NPC configuration and returns it as stored (cleaned). */
+export async function saveNpcConfig(config: NpcConfig): Promise<NpcConfig> {
+  const data = await callAdminAction("set_npc_config", { ...config });
+  return data.config as NpcConfig;
+}
+
+function mapNpc(row: Record<string, unknown>): SavedNpc {
+  return {
+    id: row.id as string,
+    firstName: (row.first_name as string) ?? "",
+    lastName: (row.last_name as string) ?? "",
+    traits: Array.isArray(row.traits) ? (row.traits as SavedNpc["traits"]) : [],
+    notes: (row.notes as string) ?? "",
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+  };
+}
+
+/** Admin-only. Saved NPCs, newest first. */
+export async function fetchNpcs(): Promise<SavedNpc[]> {
+  const { data, error } = await supabase
+    .schema("hexmap").from("npcs")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(mapNpc);
+}
+
+/** Admin-only. Inserts a new NPC (no id) or updates one; returns the stored row. */
+export async function saveNpc(npc: GeneratedNpc & { id?: string }): Promise<SavedNpc> {
+  const data = await callAdminAction("save_npc", { ...npc });
+  return mapNpc(data.npc as Record<string, unknown>);
+}
+
+export async function deleteNpc(id: string): Promise<void> {
+  await callAdminAction("delete_npc", { id });
 }
 
 export async function createQuest(

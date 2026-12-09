@@ -117,3 +117,32 @@ export interface QuestSuggestion {
   endHexRow: number | null;
   rationale: string;
 }
+
+/** A trait category for the NPC generator, e.g. "Temperament" with its options. */
+export interface NpcCategory {
+  name: string;
+  options: string[];
+}
+
+/** Everything the NPC generator draws from. Admin-only; one row in hexmap.npc_config. */
+export interface NpcConfig {
+  categories: NpcCategory[];
+  firstNames: string[];
+  lastNames: string[];
+}
+
+/** A rolled NPC. Every field can be edited before (and after) it is saved. */
+export interface GeneratedNpc {
+  firstName: string;
+  lastName: string;
+  /** One rolled characteristic per category, in the configured category order. */
+  traits: { category: string; value: string }[];
+  notes: string;
+}
+
+/** An NPC the admin kept. One row in hexmap.npcs. */
+export interface SavedNpc extends GeneratedNpc {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+}

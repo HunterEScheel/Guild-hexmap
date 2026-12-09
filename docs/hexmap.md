@@ -23,7 +23,7 @@ client; the schema and Edge Functions live in the `supabase/` folder of
 - **Migrations:** `hexmap_0001_init.sql`, `hexmap_0002_lockdown.sql`,
   `hexmap_0003_schema_catchup.sql`, `hexmap_0004_discord_message_id.sql`,
   `hexmap_0005_purchase_shop_item_buyer.sql`, `hexmap_0006_own_schema.sql`,
-  `hexmap_0007_rivers.sql`, in that order.
+  `hexmap_0007_rivers.sql`, `hexmap_0008_npcs.sql`, in that order.
 - **Edge Functions:** `admin-action`, `generate-quests`, `discord-quest-sync`,
   `discord-finding-post`, `npc-quest-report`. Their secrets are set on the shared
   project — whatever the Discord and quest-generation functions read. There is no
@@ -131,3 +131,22 @@ The admin draws them with the **River** button in the toolbar: while it is on, e
 border is a click target, and clicking one adds or removes a river through
 `admin-action`'s `set_river`. Rivers don't depend on terrain, so erasing a tile
 leaves the rivers around it in place.
+
+## NPC generator
+
+The **NPCs** tab is admin-only (it isn't shown to anyone else, and the tables behind
+it are readable only by the account in `site_admins`).
+
+- **Setup** holds the lists it rolls from: first names, last names, and any number
+  of characteristic categories (Temperament, Occupation, ...) each with its own
+  options, one per line. They are one row in `hexmap.npc_config`, saved whole
+  through `admin-action`'s `set_npc_config`, which trims, de-duplicates and caps
+  them.
+- **Generate** rolls one first name, one last name and one option per category
+  (`src/utils/npc.ts`). Any field can be typed over or re-rolled, notes added, and
+  the NPC saved.
+- **Saved** lists kept NPCs (`hexmap.npcs`), searchable by name, trait or note.
+  Open one to edit its notes or fields, or delete it (`save_npc`, `delete_npc`).
+
+A saved NPC keeps its traits as rolled, category name included, so renaming or
+removing a category later doesn't change NPCs already saved.

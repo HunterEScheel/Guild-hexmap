@@ -18,6 +18,7 @@ import { ActiveQuests } from "./components/ActiveQuests";
 import { InitiativeTracker } from "./components/InitiativeTracker";
 import { CharacterModal } from "./components/CharacterModal";
 import { MyItems } from "./components/MyItems";
+import { NpcGenerator } from "./components/NpcGenerator";
 import {
   useHexData,
   useRivers,
@@ -61,7 +62,8 @@ type GuildSub =
   | "bounties"
   | "shop"
   | "initiative"
-  | "my-items";
+  | "my-items"
+  | "npcs";
 type AboutSub = "system" | "world" | "characters";
 
 // URL <-> nav-state routing. We use plain query params so no server-side
@@ -75,6 +77,7 @@ const GUILD_SUBS: readonly GuildSub[] = [
   "shop",
   "initiative",
   "my-items",
+  "npcs",
 ];
 const ABOUT_SUBS: readonly AboutSub[] = ["system", "world", "characters"];
 
@@ -597,6 +600,9 @@ function App() {
             <SubTab label="Shop" active={guildSub === "shop"} onClick={() => setGuildSub("shop")} />
             <SubTab label="Initiative" active={guildSub === "initiative"} onClick={() => setGuildSub("initiative")} />
             <SubTab label="My Items" active={guildSub === "my-items"} onClick={() => setGuildSub("my-items")} />
+            {isAdmin && (
+              <SubTab label="NPCs" active={guildSub === "npcs"} onClick={() => setGuildSub("npcs")} />
+            )}
           </>
         ) : (
           <>
@@ -762,6 +768,16 @@ function App() {
               setShowCharacterModal(true);
             }}
           />
+        </div>
+      ) : topPage === "guild" && guildSub === "npcs" ? (
+        <div style={{ flex: 1, overflow: "auto" }}>
+          {isAdmin ? (
+            <NpcGenerator />
+          ) : (
+            <p style={{ color: "#9ca3af", textAlign: "center", padding: 32 }}>
+              {checking ? "Checking sign-in…" : "The NPC generator is for the admin. Sign in with the lock button."}
+            </p>
+          )}
         </div>
       ) : topPage === "about" && aboutSub === "system" ? (
         <div style={{ flex: 1, overflow: "auto" }}>
