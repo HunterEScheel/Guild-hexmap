@@ -12,6 +12,7 @@ import type {
   QuestSuggestion,
   Landmark,
 } from "../types/index";
+import { edgeKey, type HexEdge } from "../utils/hexMath";
 
 export function useHexData(): Map<string, HexData> {
   const [hexes, setHexes] = useState<Map<string, HexData>>(new Map());
@@ -80,6 +81,65 @@ export function useHexData(): Map<string, HexData> {
   }, []);
 
   return hexes;
+}
+
+/**
+ * Rivers along tile borders, keyed by edgeKey(). Each border is stored once, in
+ * its canonical form (see canonicalEdge), so a key here names exactly one edge.
+ */
+export function useRivers(): Map<string, HexEdge> {
+  const [rivers, setRivers] = useState<Map<string, HexEdge>>(new Map());
+
+  useEffect(() => {
+    const toEdge = (row: { col: number; row: number; side: number }): HexEdge => ({
+      col: row.col,
+      row: row.row,
+      side: row.side as HexEdge["side"],
+    });
+
+    supabase
+      .schema("hexmap").from("rivers")
+      .select("col, row, side")
+      .then(({ data, error }) => {
+        if (error) {
+          console.warn("Loading rivers failed:", error.message);
+          return;
+        }
+        if (data) {
+          setRivers(new Map(data.map((r) => {
+            const edge = toEdge(r);
+            return [edgeKey(edge), edge];
+          })));
+        }
+      });
+
+    const channel = supabase
+      .channel("rivers-changes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "hexmap", table: "rivers" },
+        (payload) => {
+          setRivers((prev) => {
+            const next = new Map(prev);
+            if (payload.eventType === "DELETE") {
+              const edge = toEdge(payload.old as { col: number; row: number; side: number });
+              next.delete(edgeKey(edge));
+            } else {
+              const edge = toEdge(payload.new as { col: number; row: number; side: number });
+              next.set(edgeKey(edge), edge);
+            }
+            return next;
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  return rivers;
 }
 
 export function useQuests(): Quest[] {
@@ -264,6 +324,11 @@ export async function setHexLandmarkName(
   name: string | null
 ): Promise<void> {
   await callAdminAction("set_hex_landmark_name", { col, row, name });
+}
+
+/** Admin-only. Puts a river on a border, or takes it off. `edge` must be canonical. */
+export async function setRiver(edge: HexEdge, present: boolean): Promise<void> {
+  await callAdminAction("set_river", { ...edge, present });
 }
 
 export async function createQuest(

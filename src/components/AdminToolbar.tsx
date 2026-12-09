@@ -1,4 +1,9 @@
-import { TERRAIN_COLORS, TERRAIN_LABELS } from "../utils/colors";
+import {
+  RIVER_BANK_COLOR,
+  RIVER_COLOR,
+  TERRAIN_COLORS,
+  TERRAIN_LABELS,
+} from "../utils/colors";
 import { LandmarkIcon } from "./LandmarkIcon";
 import { hexPointsString, HEX_SIZE } from "../utils/hexMath";
 import type { ChallengeTier, Landmark, TerrainType } from "../types";
@@ -38,6 +43,9 @@ interface AdminToolbarProps {
   onSelectTier: (tier: ChallengeTier | null) => void;
   selectedLandmark: Landmark | null | "clear";
   onSelectLandmark: (landmark: Landmark | null | "clear") => void;
+  /** River mode: clicking a tile border adds or removes a river on it. */
+  riverMode: boolean;
+  onRiverMode: (on: boolean) => void;
   onLogout: () => void;
 }
 
@@ -48,10 +56,14 @@ export function AdminToolbar({
   onSelectTier,
   selectedLandmark,
   onSelectLandmark,
+  riverMode,
+  onRiverMode,
   onLogout,
 }: AdminToolbarProps) {
   const isErasing = selectedTerrain === "unknown";
-  const paintingLabel = isErasing
+  const paintingLabel = riverMode
+    ? "Rivers: click a border to add or remove"
+    : isErasing
     ? "Erasing"
     : selectedTerrain
       ? `Painting: ${TERRAIN_LABELS[selectedTerrain]}`
@@ -247,6 +259,58 @@ export function AdminToolbar({
         }}
       >
         Clear LM
+      </button>
+
+      <div
+        style={{
+          width: 1,
+          height: 20,
+          background: "#2e2e4a",
+          margin: "0 4px",
+        }}
+      />
+
+      <button
+        onClick={() => {
+          onSelectTerrain(null);
+          onSelectTier(null);
+          onSelectLandmark(null);
+          onRiverMode(!riverMode);
+        }}
+        title="Draw rivers: click the border between two tiles to add or remove a river"
+        style={{
+          height: 28,
+          borderRadius: 4,
+          border: riverMode ? "2px solid #fff" : "2px solid #4b5563",
+          background: "#1e1e36",
+          color: "#e8e8f0",
+          cursor: "pointer",
+          outline: "none",
+          fontSize: 11,
+          fontWeight: 700,
+          padding: "0 10px",
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+        }}
+      >
+        <svg width={18} height={12} viewBox="0 0 18 12" aria-hidden>
+          <path
+            d="M1 9 C5 2, 9 12, 17 3"
+            fill="none"
+            stroke={RIVER_BANK_COLOR}
+            strokeWidth={4}
+            strokeLinecap="round"
+          />
+          <path
+            d="M1 9 C5 2, 9 12, 17 3"
+            fill="none"
+            stroke={RIVER_COLOR}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+        </svg>
+        River
       </button>
 
       <div style={{ flex: 1 }} />

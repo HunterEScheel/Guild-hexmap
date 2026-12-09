@@ -20,6 +20,8 @@ import { CharacterModal } from "./components/CharacterModal";
 import { MyItems } from "./components/MyItems";
 import {
   useHexData,
+  useRivers,
+  setRiver,
   useQuests,
   useInitiative,
   useQuestFindings,
@@ -49,6 +51,7 @@ import type {
   Quest,
   TerrainType,
 } from "./types";
+import { edgeKey, type HexEdge } from "./utils/hexMath";
 import "./index.css";
 
 type TopPage = "guild" | "about";
@@ -148,6 +151,7 @@ function App() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   const hexes = useHexData();
+  const rivers = useRivers();
   const quests = useQuests();
   const initiativeEntries = useInitiative();
   const questFindings = useQuestFindings();
@@ -179,6 +183,7 @@ function App() {
   const [selectedLandmark, setSelectedLandmark] = useState<
     Landmark | null | "clear"
   >(null);
+  const [riverMode, setRiverMode] = useState(false);
 
   // Player
   const [playerName, setPlayerName] = useState<string | null>(() =>
@@ -243,6 +248,16 @@ function App() {
       setSidePanelOpen(true);
     },
     [isAdmin, selectedTerrain, selectedTier, selectedLandmark]
+  );
+
+  const handleEdgeClick = useCallback(
+    (edge: HexEdge) => {
+      setRiver(edge, !rivers.has(edgeKey(edge))).catch((err) => {
+        console.error("setRiver failed:", err);
+        alert(`Admin write rejected: ${err.message}`);
+      });
+    },
+    [rivers]
   );
 
   const handleJoinQuest = useCallback(
@@ -595,11 +610,22 @@ function App() {
       {isAdmin && topPage === "guild" && guildSub === "map" && (
         <AdminToolbar
           selectedTerrain={selectedTerrain}
-          onSelectTerrain={setSelectedTerrain}
+          onSelectTerrain={(terrain) => {
+            setSelectedTerrain(terrain);
+            if (terrain != null) setRiverMode(false);
+          }}
           selectedTier={selectedTier}
-          onSelectTier={setSelectedTier}
+          onSelectTier={(tier) => {
+            setSelectedTier(tier);
+            if (tier != null) setRiverMode(false);
+          }}
           selectedLandmark={selectedLandmark}
-          onSelectLandmark={setSelectedLandmark}
+          onSelectLandmark={(landmark) => {
+            setSelectedLandmark(landmark);
+            if (landmark != null) setRiverMode(false);
+          }}
+          riverMode={riverMode}
+          onRiverMode={setRiverMode}
           onLogout={signOut}
         />
       )}
@@ -630,6 +656,8 @@ function App() {
               selectedHex={selectedHex}
               onHexSelect={handleHexSelect}
               isErasing={isAdmin && selectedTerrain === "unknown"}
+              rivers={rivers}
+              onEdgeClick={isAdmin && riverMode ? handleEdgeClick : undefined}
             />
             <Legend isMobile={isMobile} sidePanelOpen={sidePanelOpen} />
 

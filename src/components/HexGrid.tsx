@@ -3,8 +3,17 @@ import { HexTile } from "./HexTile";
 import { TerrainPatterns } from "./TerrainPatterns";
 import { LandmarkIcon } from "./LandmarkIcon";
 import { useGridSize } from "../hooks/useGridSize";
-import { hexToPixel, hexPointsString, HEX_SIZE } from "../utils/hexMath";
-import { QUEST_LEVEL_COLORS } from "../utils/colors";
+import {
+  hexToPixel,
+  hexPointsString,
+  HEX_SIZE,
+  canonicalEdge,
+  edgeEndpoints,
+  edgeKey,
+  type HexEdge,
+  type HexSide,
+} from "../utils/hexMath";
+import { QUEST_LEVEL_COLORS, RIVER_BANK_COLOR, RIVER_COLOR } from "../utils/colors";
 import type { HexData, Quest } from "../types";
 
 interface HexGridProps {
@@ -13,7 +22,12 @@ interface HexGridProps {
   selectedHex: { col: number; row: number } | null;
   onHexSelect: (col: number, row: number) => void;
   isErasing?: boolean;
+  rivers?: Map<string, HexEdge>;
+  /** When set, every tile border is clickable and clicking one calls this. */
+  onEdgeClick?: (edge: HexEdge) => void;
 }
+
+const SIDES: HexSide[] = [0, 1, 2, 3, 4, 5];
 
 function computeContentBox(grid: { minCol: number; maxCol: number; minRow: number; maxRow: number }) {
   const topLeft = hexToPixel(grid.minCol, grid.minRow);
@@ -33,6 +47,8 @@ export function HexGrid({
   selectedHex,
   onHexSelect,
   isErasing = false,
+  rivers,
+  onEdgeClick,
 }: HexGridProps) {
   const grid = useGridSize(hexes);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -363,6 +379,48 @@ export function HexGrid({
     }
   }
 
+  // Rivers sit on the borders, drawn over the terrain but under landmarks.
+  const riverLines: React.ReactNode[] = [];
+  const riverBanks: React.ReactNode[] = [];
+  for (const [key, edge] of rivers ?? []) {
+    const [a, b] = edgeEndpoints(edge);
+    riverBanks.push(
+      <line key={`rb-${key}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+    );
+    riverLines.push(
+      <line key={`rl-${key}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+    );
+  }
+
+  // In river mode, one wide invisible line per border to click on. Each
+  // border is shared by two cells, so collect them by canonical key.
+  const edgeTargets: React.ReactNode[] = [];
+  if (onEdgeClick) {
+    const seen = new Set<string>();
+    for (const { col, row } of grid.cells) {
+      for (const side of SIDES) {
+        const edge = canonicalEdge(col, row, side);
+        const key = edgeKey(edge);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const [a, b] = edgeEndpoints(edge);
+        edgeTargets.push(
+          <line
+            key={`et-${key}`}
+            className="river-edge"
+            x1={a.x}
+            y1={a.y}
+            x2={b.x}
+            y2={b.y}
+            strokeWidth={HEX_SIZE * 0.3}
+            strokeLinecap="round"
+            onClick={() => onEdgeClick(edge)}
+          />
+        );
+      }
+    }
+  }
+
   const pinSize = HEX_SIZE * 0.35;
 
   // Group quests by start hex so multiple quests sharing a starting hex
@@ -412,6 +470,22 @@ export function HexGrid({
       >
         <TerrainPatterns />
         <g>{fills}</g>
+        <g
+          pointerEvents="none"
+          stroke={RIVER_BANK_COLOR}
+          strokeWidth={HEX_SIZE * 0.2}
+          strokeLinecap="round"
+        >
+          {riverBanks}
+        </g>
+        <g
+          pointerEvents="none"
+          stroke={RIVER_COLOR}
+          strokeWidth={HEX_SIZE * 0.12}
+          strokeLinecap="round"
+        >
+          {riverLines}
+        </g>
         <g>{landmarks}</g>
         <g>{landmarkNames}</g>
         <g>{eraseHighlights}</g>
@@ -448,6 +522,8 @@ export function HexGrid({
             );
           })}
         </g>
+        {/* Last, so the border targets sit above everything they need to catch. */}
+        {edgeTargets.length > 0 && <g>{edgeTargets}</g>}
       </svg>
     </div>
   );

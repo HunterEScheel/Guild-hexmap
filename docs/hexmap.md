@@ -22,8 +22,8 @@ client; the schema and Edge Functions live in the `supabase/` folder of
 
 - **Migrations:** `hexmap_0001_init.sql`, `hexmap_0002_lockdown.sql`,
   `hexmap_0003_schema_catchup.sql`, `hexmap_0004_discord_message_id.sql`,
-  `hexmap_0005_purchase_shop_item_buyer.sql`, `hexmap_0006_own_schema.sql`, in that
-  order.
+  `hexmap_0005_purchase_shop_item_buyer.sql`, `hexmap_0006_own_schema.sql`,
+  `hexmap_0007_rivers.sql`, in that order.
 - **Edge Functions:** `admin-action`, `generate-quests`, `discord-quest-sync`,
   `discord-finding-post`, `npc-quest-report`. Their secrets are set on the shared
   project — whatever the Discord and quest-generation functions read. There is no
@@ -117,3 +117,17 @@ pick 1–2: 404 if it doesn't exist, 409 if it isn't `available` or players have
 signed up. The recurring/explore rule doesn't apply to a quest the admin names. With
 an empty body it behaves as before, which the Rival Party Report button on Active
 Quests still relies on.
+
+## Rivers
+
+Rivers run along the borders between tiles, not through them, and live in
+`hexmap.rivers`, one row per border. A border belongs to two hexes, so it is stored
+once, under the hex whose lower half it bounds: `side` 0 is that hex's lower-right
+edge, 1 its bottom, 2 its lower-left. `canonicalEdge()` in `src/utils/hexMath.ts`
+folds an upper side (3–5) over to the neighbour's matching lower side, and
+`hexMath.test.ts` checks that both hexes name a border the same way.
+
+The admin draws them with the **River** button in the toolbar: while it is on, every
+border is a click target, and clicking one adds or removes a river through
+`admin-action`'s `set_river`. Rivers don't depend on terrain, so erasing a tile
+leaves the rivers around it in place.

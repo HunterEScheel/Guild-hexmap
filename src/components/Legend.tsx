@@ -4,6 +4,8 @@ import {
   TERRAIN_LABELS,
   QUEST_LEVEL_COLORS,
   QUEST_LEVEL_LABELS,
+  RIVER_BANK_COLOR,
+  RIVER_COLOR,
 } from "../utils/colors";
 import { LandmarkIcon } from "./LandmarkIcon";
 import { hexPointsString, HEX_SIZE } from "../utils/hexMath";
@@ -157,6 +159,14 @@ export function Legend({ isMobile = false, sidePanelOpen = true }: LegendProps) 
                 <span style={{ color: "#d1d5db", fontSize: 12 }}>{label}</span>
               </div>
             ))}
+          </div>
+
+          <div style={{ marginBottom: 10, display: "flex", alignItems: "center", gap: 6 }}>
+            <svg width={12} height={12} viewBox="0 0 12 12" aria-hidden>
+              <line x1={1} y1={11} x2={11} y2={1} stroke={RIVER_BANK_COLOR} strokeWidth={4} strokeLinecap="round" />
+              <line x1={1} y1={11} x2={11} y2={1} stroke={RIVER_COLOR} strokeWidth={2} strokeLinecap="round" />
+            </svg>
+            <span style={{ color: "#d1d5db", fontSize: 12 }}>River</span>
           </div>
 
           <div>

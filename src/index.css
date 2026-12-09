@@ -26,6 +26,15 @@ h1, h2, h3 {
   filter: brightness(1.15);
 }
 
+/* River mode: each tile border becomes a click target */
+.river-edge {
+  stroke: transparent;
+  cursor: pointer;
+}
+.river-edge:hover {
+  stroke: rgba(96, 165, 250, 0.55);
+}
+
 /* Erase-mode perimeter highlight */
 @keyframes erase-pulse {
   0%, 100% { stroke-opacity: 0.55; }

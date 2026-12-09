@@ -41,3 +41,7 @@ export const TERRAIN_LABELS: Record<TerrainType, string> = {
   water: "Water",
   unknown: "Unknown",
 };
+
+/** A river is a light stroke over a darker, wider one, so it reads on any terrain. */
+export const RIVER_COLOR = "#60a5fa";
+export const RIVER_BANK_COLOR = "#1e3a8a";
