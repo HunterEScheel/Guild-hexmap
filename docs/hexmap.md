@@ -141,9 +141,14 @@ it are readable only by the account in `site_admins`).
   of characteristic categories (Temperament, Occupation, ...) each with its own
   options, one per line. They are one row in `hexmap.npc_config`, saved whole
   through `admin-action`'s `set_npc_config`, which trims, de-duplicates and caps
-  them.
-- **Generate** rolls one first name, one last name and one option per category
-  (`src/utils/npc.ts`). Any field can be typed over or re-rolled, notes added, and
+  them at 10,000 entries per list.
+- **Weights:** an option line can end in a weight, `Human x10`, to make it roll ten
+  times as often as an unweighted option; `x0.5` halves its odds and `x0` keeps it
+  on the list without ever rolling it. Setup shows each option's resulting chance
+  once any weight is set. Stored as `{ value, weight }`; options saved as plain
+  strings before weights existed read as weight 1. Name lists have no weights.
+- **Generate** rolls one first name, one last name and one option per category,
+  each category by its weights (`src/utils/npc.ts`). Any field can be typed over or re-rolled, notes added, and
   the NPC saved.
 - **Saved** lists kept NPCs (`hexmap.npcs`), searchable by name, trait or note.
   Open one to edit its notes or fields, or delete it (`save_npc`, `delete_npc`).

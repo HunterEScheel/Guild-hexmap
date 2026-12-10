@@ -6,7 +6,17 @@ import {
   saveNpc,
   saveNpcConfig,
 } from "../hooks/useFirebase";
-import { generateNpc, npcFullName, parseLines, reroll } from "../utils/npc";
+import {
+  canRoll,
+  formatOptionLine,
+  generateNpc,
+  npcFullName,
+  optionOdds,
+  parseLines,
+  parseOptionLine,
+  reroll,
+  rerollWeighted,
+} from "../utils/npc";
 import type { GeneratedNpc, NpcConfig, SavedNpc } from "../types";
 
 /**
@@ -374,15 +384,15 @@ function NpcFields({
                   style={inputStyle}
                   value={t.value}
                   list={listId}
-                  placeholder={options.length === 0 ? "Type one" : undefined}
+                  placeholder={canRoll(options) ? undefined : "Type one"}
                   onChange={(e) => setTrait(i, e.target.value)}
                 />
                 <datalist id={listId}>
-                  {options.map((o) => <option key={o} value={o} />)}
+                  {options.map((o) => <option key={o.value} value={o.value} />)}
                 </datalist>
                 <RerollButton
-                  disabled={options.length === 0}
-                  onClick={() => setTrait(i, reroll(options, t.value))}
+                  disabled={!canRoll(options)}
+                  onClick={() => setTrait(i, rerollWeighted(options, t.value))}
                 />
               </Field>
             );
@@ -578,7 +588,7 @@ function toDraft(config: NpcConfig): Draft {
     categories: config.categories.map((c) => ({
       key: nextKey++,
       name: c.name,
-      options: c.options.join("\n"),
+      options: c.options.map(formatOptionLine).join("\n"),
     })),
   };
 }
@@ -587,8 +597,32 @@ function fromDraft(draft: Draft): NpcConfig {
   return {
     firstNames: parseLines(draft.firstNames),
     lastNames: parseLines(draft.lastNames),
-    categories: draft.categories.map((c) => ({ name: c.name.trim(), options: parseLines(c.options) })),
+    categories: draft.categories.map((c) => ({
+      name: c.name.trim(),
+      options: parseLines(c.options).map(parseOptionLine),
+    })),
   };
+}
+
+/**
+ * The chance of each option, shown once any weight differs from 1 (without
+ * weights every option is equally likely and there is nothing to show).
+ */
+function OddsPreview({ text }: { text: string }) {
+  const options = parseLines(text).map(parseOptionLine);
+  if (options.every((o) => o.weight === 1)) return null;
+  const odds = optionOdds(options);
+  const fmt = (pct: number) =>
+    pct === 0 ? "never" : pct < 1 ? "<1%" : `${Math.round(pct)}%`;
+  return (
+    <div style={{ color: colors.muted, fontSize: 12, marginTop: 6, lineHeight: 1.6 }}>
+      {options.map((o, i) => (
+        <span key={`${o.value}-${i}`} style={{ marginRight: 12, whiteSpace: "nowrap" }}>
+          {o.value} <span style={{ color: colors.text }}>{fmt(odds[i])}</span>
+        </span>
+      ))}
+    </div>
+  );
 }
 
 function Setup({ config, onSaved }: { config: NpcConfig; onSaved: (c: NpcConfig) => void }) {
@@ -680,12 +714,18 @@ function Setup({ config, onSaved }: { config: NpcConfig; onSaved: (c: NpcConfig)
                 Remove
               </Button>
             </div>
-            <label style={labelStyle}>Characteristics · {count(c.options)}</label>
+            <label style={labelStyle}>
+              Characteristics · {count(c.options)}
+              <span style={{ marginLeft: 8, opacity: 0.8 }}>
+                End a line with x3 to make it three times as likely, x0 to never roll it
+              </span>
+            </label>
             <textarea
               style={{ ...inputStyle, minHeight: 90, resize: "vertical" }}
               value={c.options}
               onChange={(e) => setCategory(c.key, { options: e.target.value })}
             />
+            <OddsPreview text={c.options} />
           </div>
         ))}
       </div>

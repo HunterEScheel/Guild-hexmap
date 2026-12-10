@@ -336,6 +336,25 @@ export async function setRiver(edge: HexEdge, present: boolean): Promise<void> {
 }
 
 /**
+ * Options were saved as plain strings before they had weights; read those as
+ * weight 1 so older configurations keep working.
+ */
+function normalizeCategory(raw: { name?: unknown; options?: unknown }): NpcCategory {
+  const options = Array.isArray(raw.options) ? raw.options : [];
+  return {
+    name: String(raw.name ?? ""),
+    options: options.map((o) =>
+      typeof o === "string"
+        ? { value: o, weight: 1 }
+        : {
+            value: String((o as { value?: unknown })?.value ?? ""),
+            weight: Number((o as { weight?: unknown })?.weight ?? 1),
+          }
+    ),
+  };
+}
+
+/**
  * Admin-only. The NPC generator's lists. Row-level security only lets the
  * signed-in admin read the row, so anyone else gets an empty configuration.
  */
@@ -347,7 +366,7 @@ export async function fetchNpcConfig(): Promise<NpcConfig> {
     .maybeSingle();
   if (error) throw new Error(error.message);
   return {
-    categories: Array.isArray(data?.categories) ? (data.categories as NpcCategory[]) : [],
+    categories: Array.isArray(data?.categories) ? data.categories.map(normalizeCategory) : [],
     firstNames: (data?.first_names as string[] | null) ?? [],
     lastNames: (data?.last_names as string[] | null) ?? [],
   };
@@ -356,7 +375,8 @@ export async function fetchNpcConfig(): Promise<NpcConfig> {
 /** Admin-only. Saves the whole NPC configuration and returns it as stored (cleaned). */
 export async function saveNpcConfig(config: NpcConfig): Promise<NpcConfig> {
   const data = await callAdminAction("set_npc_config", { ...config });
-  return data.config as NpcConfig;
+  const saved = data.config as NpcConfig;
+  return { ...saved, categories: saved.categories.map(normalizeCategory) };
 }
 
 function mapNpc(row: Record<string, unknown>): SavedNpc {

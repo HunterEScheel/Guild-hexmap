@@ -118,10 +118,20 @@ export interface QuestSuggestion {
   rationale: string;
 }
 
+/**
+ * One characteristic a category can roll. `weight` is its relative odds: an
+ * option with weight 10 comes up ten times as often as one with weight 1, and
+ * weight 0 never rolls (it is still offered when typing).
+ */
+export interface NpcOption {
+  value: string;
+  weight: number;
+}
+
 /** A trait category for the NPC generator, e.g. "Temperament" with its options. */
 export interface NpcCategory {
   name: string;
-  options: string[];
+  options: NpcOption[];
 }
 
 /** Everything the NPC generator draws from. Admin-only; one row in hexmap.npc_config. */
