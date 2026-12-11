@@ -15,6 +15,7 @@ import {
   updateShopItemPrice,
   rollDice,
   fetchShopPurchases,
+  MAGIC_ITEM_RARITIES,
 } from "../services/shop";
 import type {
   EquipmentItem,
@@ -24,6 +25,7 @@ import type {
   PurchasedItem,
 } from "../services/shop";
 import { PurchasedItemCard } from "./PurchasedItemCard";
+import { MagicItemCatalog } from "./MagicItemCatalog";
 
 type ShopTab = "equipment" | "magic" | "purchased";
 
@@ -249,6 +251,7 @@ const RARITY_COLORS: Record<string, string> = {
   rare: "#60a5fa",
   "very rare": "#a855f7",
   legendary: "#fbbf24",
+  artifact: "#f87171",
 };
 
 function MagicShop({
@@ -262,6 +265,7 @@ function MagicShop({
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showAdmin, setShowAdmin] = useState(false);
+  const [showCatalog, setShowCatalog] = useState(false);
   const [restocking, setRestocking] = useState(false);
 
   const loadInventory = useCallback(async () => {
@@ -291,7 +295,7 @@ function MagicShop({
     grouped[r].push(item);
   }
 
-  const rarityOrder = ["common", "uncommon", "rare", "very rare", "legendary"];
+  const rarityOrder = ["common", "uncommon", "rare", "very rare", "legendary", "artifact"];
 
   return (
     <>
@@ -327,8 +331,24 @@ function MagicShop({
           >
             {showAdmin ? "Hide Settings" : "Restock Settings"}
           </button>
+          <button
+            onClick={() => setShowCatalog(!showCatalog)}
+            style={{
+              background: "#6366f1",
+              color: "#fff",
+              border: "none",
+              borderRadius: 4,
+              padding: "6px 14px",
+              fontSize: 12,
+              cursor: "pointer",
+            }}
+          >
+            {showCatalog ? "Hide Catalog" : "Magic Item Catalog"}
+          </button>
         </div>
       )}
+
+      {showCatalog && isAdmin && <MagicItemCatalog />}
 
       {showAdmin && isAdmin && (
         <RestockAdmin onSettingsChanged={loadInventory} />
@@ -519,7 +539,7 @@ function RestockAdmin({
     if (!searchQuery.trim()) return;
     setSearching(true);
     const results = await searchMagicItems(searchQuery);
-    setSearchResults(results.map((r) => ({ index: r.index, name: r.name, rarity: r.rarity })));
+    setSearchResults(results.map((r) => ({ index: r.slug, name: r.name, rarity: r.rarity })));
     setSearching(false);
   };
 
@@ -633,7 +653,7 @@ function RestockAdmin({
                   fontSize: 11,
                 }}
               >
-                {["Common", "Uncommon", "Rare", "Very Rare", "Legendary"].map((r) => (
+                {MAGIC_ITEM_RARITIES.map((r) => (
                   <option key={r} value={r}>{r}</option>
                 ))}
               </select>
@@ -722,7 +742,7 @@ function RestockAdmin({
       <div style={{ display: "flex", gap: 8 }}>
         <input
           type="text"
-          placeholder="Search magic items to add..."
+          placeholder="Search the catalog to add a rule..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") handleSearch(); }}

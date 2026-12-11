@@ -1,109 +1,134 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { searchMagicItems } from './shop';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * The shop's item search is built from one Open5e query per rarity. Items like
- * spell scrolls, healing potions and the two giant-strength lines carry rarity
- * "varies", so the ordinary rarity queries never returned them and they were
- * silently unsearchable. That meant no restock rule could be written for them,
- * even though the restock code has always known how to expand them. Search now
- * sweeps "varies" as a rarity of its own and only falls back to fetching the
- * known slugs one by one for whatever that sweep misses.
+ * The shop restocks from the admin's own catalog (hexmap.magic_items), not from
+ * Open5e. These tests stand in a fake Supabase that returns fixed rows per
+ * table, and capture the writes restock sends through admin-action.
  */
 
-const RARITY_PAGE = {
-  next: null,
-  results: [
-    { slug: 'bag-of-holding', name: 'Bag of Holding', rarity: 'uncommon', desc: 'A bag.' },
-  ],
-};
+const tables: Record<string, unknown[]> = {};
+const adminCalls: { action: string; payload: Record<string, unknown> }[] = [];
 
-function mockOpen5e() {
-  return vi.fn(async (url: string) => {
-    // A single item fetched by slug: /magicitems/<slug>/?format=json
-    const bySlug = /\/magicitems\/([a-z-]+)\/\?/.exec(url);
-    if (bySlug) {
-      const slug = bySlug[1];
-      return {
-        ok: true,
-        json: async () => ({
-          slug,
-          name: slug.replace(/-/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
-          rarity: 'varies',
-          desc: 'Rarity varies.',
-        }),
-      };
-    }
-    // A rarity page: /magicitems/?format=json&limit=200&rarity=<r>
-    return { ok: true, json: async () => RARITY_PAGE };
-  });
+vi.mock('../supabase', () => {
+  // Every query-builder method returns the builder; awaiting it yields the rows.
+  const builder = (table: string) => {
+    const b: Record<string, unknown> = {};
+    for (const m of ['select', 'order', 'gt', 'eq']) b[m] = () => b;
+    b.then = (resolve: (v: unknown) => void) => resolve({ data: tables[table] ?? [], error: null });
+    return b;
+  };
+  return { supabase: { schema: () => ({ from: builder }) } };
+});
+
+vi.mock('../hooks/useFirebase', () => ({
+  callAdminAction: vi.fn(async (action: string, payload: Record<string, unknown>) => {
+    adminCalls.push({ action, payload });
+    return { ok: true };
+  }),
+}));
+
+const { executeRestock, searchMagicItems } = await import('./shop');
+
+const item = (slug: string, name: string, rarity: string, description = '') => ({
+  id: `id-${slug}`,
+  slug,
+  name,
+  rarity,
+  description,
+});
+
+function inserted() {
+  return adminCalls
+    .filter((c) => c.action === 'shop_insert_items')
+    .flatMap((c) => c.payload.items as { item_index: string; quantity: number; rarity: string; description: string; price: string }[]);
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
+beforeEach(() => {
+  for (const k of Object.keys(tables)) delete tables[k];
+  adminCalls.length = 0;
+  tables.magic_items = [
+    item('bag-of-holding', 'Bag of Holding', 'Uncommon', 'A bag.'),
+    item('cloak-of-elvenkind', 'Cloak of Elvenkind', 'Uncommon'),
+    item('boots-of-speed', 'Boots of Speed', 'Rare'),
+    item('potion-of-healing', 'Potion of Healing', 'Common', 'You regain 2d4 + 2 hit points.'),
+  ];
+  tables.shop_inventory = [];
+  tables.shop_restock_rules = [];
+  tables.shop_restock_settings = [];
 });
 
-describe('shop item search', () => {
-  it('finds the items whose rarity varies', async () => {
-    vi.stubGlobal('fetch', mockOpen5e());
+describe('restock from the catalog', () => {
+  it('draws up to the set count of each rarity, and only that rarity', async () => {
+    tables.shop_restock_settings = [
+      { rarity: 'uncommon', count: 5 },
+      { rarity: 'rare', count: 0 },
+    ];
 
-    const potions = await searchMagicItems('potion of healing');
-    expect(potions.map((i) => i.index)).toContain('potion-of-healing');
+    await executeRestock();
 
-    const scrolls = await searchMagicItems('spell scroll');
-    expect(scrolls.map((i) => i.index)).toContain('spell-scroll');
-
-    const belts = await searchMagicItems('giant strength');
-    expect(belts.map((i) => i.index)).toEqual(
-      expect.arrayContaining(['potion-of-giant-strength', 'belt-of-giant-strength']),
-    );
+    const rows = inserted();
+    // Only two uncommon items exist, so five asked for still stocks two.
+    expect(rows.map((r) => r.item_index).sort()).toEqual(['bag-of-holding', 'cloak-of-elvenkind']);
+    expect(rows.every((r) => r.rarity === 'Uncommon' && r.quantity === 1)).toBe(true);
+    expect(rows.find((r) => r.item_index === 'bag-of-holding')?.description).toBe('A bag.');
+    expect(rows.every((r) => r.price === '300 gp')).toBe(true);
   });
 
-  it('still finds the ordinary rarity-filtered items', async () => {
-    vi.stubGlobal('fetch', mockOpen5e());
+  it('adds to an item already in stock instead of listing it twice', async () => {
+    tables.shop_restock_settings = [{ rarity: 'rare', count: 1 }];
+    tables.shop_inventory = [
+      { id: 'inv-1', item_index: 'boots-of-speed', item_name: 'Boots of Speed', rarity: 'Rare', description: '', quantity: 2, price: '' },
+    ];
 
-    const results = await searchMagicItems('bag of holding');
-    expect(results.map((i) => i.index)).toContain('bag-of-holding');
+    await executeRestock();
+
+    expect(inserted()).toEqual([]);
+    expect(adminCalls).toContainEqual({
+      action: 'shop_update_quantity',
+      payload: { id: 'inv-1', quantity: 3 },
+    });
   });
 
-  it('lists each item once', async () => {
-    vi.stubGlobal('fetch', mockOpen5e());
+  it('stocks a rule by its dice, with the catalog description, and keeps it out of the random draw', async () => {
+    tables.shop_restock_settings = [{ rarity: 'common', count: 10 }];
+    tables.shop_restock_rules = [
+      { id: 'r1', item_index: 'potion-of-healing', item_name: 'Potion of Healing', rarity: 'Common', dice: '3', price: '50 gp', enabled: true },
+    ];
 
-    const results = await searchMagicItems('');
-    const indexes = results.map((i) => i.index);
-    expect(indexes).toEqual([...new Set(indexes)]);
+    await executeRestock();
+
+    expect(inserted()).toEqual([
+      {
+        item_index: 'potion-of-healing',
+        item_name: 'Potion of Healing',
+        rarity: 'Common',
+        description: 'You regain 2d4 + 2 hit points.',
+        quantity: 3,
+        price: '50 gp',
+      },
+    ]);
+  });
+
+  it('ignores disabled rules', async () => {
+    tables.shop_restock_rules = [
+      { id: 'r1', item_index: 'boots-of-speed', item_name: 'Boots of Speed', rarity: 'Rare', dice: '2', price: '', enabled: false },
+    ];
+
+    await executeRestock();
+
+    expect(inserted()).toEqual([]);
   });
 });
 
-describe('shop item search when the slugs are wrong', () => {
-  /**
-   * The slug list is a guess about Open5e's spelling, so the sweep has to carry
-   * the feature on its own: with every by-slug fetch 404ing, the varying items
-   * must still be searchable.
-   */
-  it('finds the varying items from the rarity sweep alone', async () => {
-    vi.resetModules();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (/\/magicitems\/[a-z-]+\/\?/.test(url)) return { ok: false, json: async () => ({}) };
-        if (url.includes('rarity=varies')) {
-          return {
-            ok: true,
-            json: async () => ({
-              next: null,
-              results: [
-                { slug: 'potion-of-healing', name: 'Potion of Healing', rarity: 'varies', desc: '' },
-              ],
-            }),
-          };
-        }
-        return { ok: true, json: async () => RARITY_PAGE };
-      }),
-    );
-
-    const { searchMagicItems: search } = await import('./shop');
-    const results = await search('potion of healing');
-    expect(results.map((i) => i.index)).toContain('potion-of-healing');
+describe('restock-rule search', () => {
+  it('finds catalog items by any part of the name', async () => {
+    const results = await searchMagicItems('of');
+    expect(results.map((i) => i.slug).sort()).toEqual([
+      'bag-of-holding',
+      'boots-of-speed',
+      'cloak-of-elvenkind',
+      'potion-of-healing',
+    ]);
+    expect((await searchMagicItems('BOOTS')).map((i) => i.name)).toEqual(['Boots of Speed']);
   });
 });

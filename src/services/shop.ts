@@ -54,10 +54,27 @@ export interface EquipmentItem {
   strength?: string;
 }
 
-interface MagicItemDetail {
-  index: string;
+/** Rarities a catalog item can have, spelled as the shop shows them. */
+export const MAGIC_ITEM_RARITIES = [
+  "Common",
+  "Uncommon",
+  "Rare",
+  "Very Rare",
+  "Legendary",
+  "Artifact",
+] as const;
+export type MagicItemRarity = (typeof MAGIC_ITEM_RARITIES)[number];
+
+/**
+ * One entry in the admin's magic-item catalog (hexmap.magic_items), which the
+ * restock draws from. `slug` is what inventory rows and restock rules call
+ * item_index.
+ */
+export interface MagicItem {
+  id: string;
+  slug: string;
   name: string;
-  rarity: string;
+  rarity: MagicItemRarity;
   description: string;
 }
 
@@ -235,198 +252,44 @@ export function rollDice(dice: string): number {
   return Math.max(0, total);
 }
 
-// --- Restock Execution ---
+// --- Magic-item catalog (Supabase) ---
 
-// Cached magic item details from Open5e API, keyed by rarity
-const rarityCache = new Map<string, MagicItemDetail[]>();
-
-// Fetch magic items for a single rarity from Open5e (cached)
-async function fetchItemsByRarity(rarity: string): Promise<MagicItemDetail[]> {
-  const key = rarity.toLowerCase();
-  if (rarityCache.has(key)) return rarityCache.get(key)!;
-
-  const items: MagicItemDetail[] = [];
-  let url: string | null = `${OPEN5E_BASE}/magicitems/?format=json&limit=200&rarity=${encodeURIComponent(key)}`;
-
-  while (url) {
-    const res = await fetch(url);
-    const data = (await res.json()) as {
-      next: string | null;
-      results: { slug: string; name: string; rarity: string; desc: string }[];
-    };
-    for (const d of data.results) {
-      items.push({
-        index: d.slug,
-        name: d.name,
-        rarity: rarity.charAt(0).toUpperCase() + rarity.slice(1),
-        description: d.desc ?? "",
-      });
-    }
-    url = data.next;
-  }
-
-  rarityCache.set(key, items);
-  return items;
-}
-
-// Fetch one item by slug. Used for the items no rarity query can reach.
-async function fetchItemBySlug(slug: string): Promise<MagicItemDetail | null> {
-  try {
-    const res = await fetch(`${OPEN5E_BASE}/magicitems/${slug}/?format=json`);
-    if (!res.ok) return null;
-    const d = (await res.json()) as {
-      slug: string;
-      name: string;
-      rarity: string;
-      desc: string;
-    };
-    return {
-      index: d.slug,
-      name: d.name,
-      // Left as Open5e reports it — "varies" is the honest answer, and the rule's
-      // own rarity is what decides which variant gets stocked.
-      rarity: d.rarity ? d.rarity.charAt(0).toUpperCase() + d.rarity.slice(1) : "Varies",
-      description: d.desc ?? "",
-    };
-  } catch {
-    return null;
-  }
-}
-
-// Fetch all items (for search) — lazy, builds from per-rarity caches
-let allItemsCache: MagicItemDetail[] | null = null;
-
-async function fetchAllMagicItems(): Promise<MagicItemDetail[]> {
-  if (allItemsCache) return allItemsCache;
-  // "varies" is a rarity like any other as far as the API is concerned, so ask
-  // for it alongside the rest. That is what makes a Potion of Healing or a
-  // Spell Scroll searchable at all: no rule could be written for one before,
-  // even though expandVariant() has always known how to stock it.
-  const rarities = ["common", "uncommon", "rare", "very rare", "legendary", "varies"];
-  const batches = await Promise.all(rarities.map((r) => fetchItemsByRarity(r)));
-
-  const byIndex = new Map<string, MagicItemDetail>();
-  for (const item of batches.flat()) byIndex.set(item.index, item);
-
-  // Belt and braces: fetch by slug any variant the "varies" sweep did not turn
-  // up, from the same set the restock path uses, so the two cannot drift apart.
-  const missing = [...VARIANT_SLUGS].filter((slug) => !byIndex.has(slug));
-  const variants = await Promise.all(missing.map(fetchItemBySlug));
-  for (const variant of variants) {
-    if (variant && !byIndex.has(variant.index)) byIndex.set(variant.index, variant);
-  }
-
-  allItemsCache = [...byIndex.values()];
-  return allItemsCache;
-}
-
-// --- Variant expansion for "varies" rarity items ---
-
-type Variant = { name: string; rarity: string; desc: string };
-
-const HEALING_POTIONS: Variant[] = [
-  { name: "Potion of Healing", rarity: "Common", desc: "You regain 2d4 + 2 hit points." },
-  { name: "Potion of Greater Healing", rarity: "Uncommon", desc: "You regain 4d4 + 4 hit points." },
-  { name: "Potion of Superior Healing", rarity: "Rare", desc: "You regain 8d4 + 8 hit points." },
-  { name: "Potion of Supreme Healing", rarity: "Very Rare", desc: "You regain 10d4 + 20 hit points." },
-];
-
-const GIANT_STRENGTH_POTIONS: Variant[] = [
-  { name: "Potion of Hill Giant Strength", rarity: "Uncommon", desc: "Your Strength score becomes 21 for 1 hour." },
-  { name: "Potion of Frost Giant Strength", rarity: "Rare", desc: "Your Strength score becomes 23 for 1 hour." },
-  { name: "Potion of Stone Giant Strength", rarity: "Rare", desc: "Your Strength score becomes 23 for 1 hour." },
-  { name: "Potion of Fire Giant Strength", rarity: "Rare", desc: "Your Strength score becomes 25 for 1 hour." },
-  { name: "Potion of Cloud Giant Strength", rarity: "Very Rare", desc: "Your Strength score becomes 27 for 1 hour." },
-  { name: "Potion of Storm Giant Strength", rarity: "Legendary", desc: "Your Strength score becomes 29 for 1 hour." },
-];
-
-const BELT_GIANT_STRENGTH: Variant[] = [
-  { name: "Belt of Hill Giant Strength", rarity: "Rare", desc: "Your Strength score is 21 while wearing this belt. Requires attunement." },
-  { name: "Belt of Frost Giant Strength", rarity: "Very Rare", desc: "Your Strength score is 23 while wearing this belt. Requires attunement." },
-  { name: "Belt of Stone Giant Strength", rarity: "Very Rare", desc: "Your Strength score is 23 while wearing this belt. Requires attunement." },
-  { name: "Belt of Fire Giant Strength", rarity: "Very Rare", desc: "Your Strength score is 25 while wearing this belt. Requires attunement." },
-  { name: "Belt of Cloud Giant Strength", rarity: "Legendary", desc: "Your Strength score is 27 while wearing this belt. Requires attunement." },
-  { name: "Belt of Storm Giant Strength", rarity: "Legendary", desc: "Your Strength score is 29 while wearing this belt. Requires attunement." },
-];
-
-const SCROLL_RARITY_BY_LEVEL: Record<number, string> = {
-  0: "Common", 1: "Common", 2: "Uncommon", 3: "Uncommon",
-  4: "Rare", 5: "Rare", 6: "Very Rare", 7: "Very Rare",
-  8: "Very Rare", 9: "Legendary",
-};
-
-const RARITY_SPELL_LEVELS: Record<string, number[]> = {
-  common: [0, 1], uncommon: [2, 3], rare: [4, 5],
-  "very rare": [6, 7, 8], legendary: [9],
-};
-
-const spellLevelCache = new Map<number, { slug: string; name: string }[]>();
-
-async function fetchSpellsForLevel(level: number): Promise<{ slug: string; name: string }[]> {
-  if (spellLevelCache.has(level)) return spellLevelCache.get(level)!;
-
-  const spells: { slug: string; name: string }[] = [];
-  let url: string | null = `${OPEN5E_BASE}/spells/?format=json&limit=200&level_int=${level}`;
-  while (url) {
-    const res = await fetch(url);
-    const data = (await res.json()) as { next: string | null; results: { slug: string; name: string }[] };
-    for (const s of data.results) spells.push({ slug: s.slug, name: s.name });
-    url = data.next;
-  }
-
-  spellLevelCache.set(level, spells);
-  return spells;
-}
-
-// Expand a "varies" item into a specific variant for the target rarity
-async function expandVariant(
-  slug: string,
-  targetRarity: string
-): Promise<MagicItemDetail | null> {
-  const pick = <T extends { rarity: string }>(variants: T[]): T | null => {
-    const match = variants.filter((v) => v.rarity.toLowerCase() === targetRarity.toLowerCase());
-    return match.length > 0 ? match[Math.floor(Math.random() * match.length)] : null;
+function mapMagicItem(row: Record<string, unknown>): MagicItem {
+  return {
+    id: row.id as string,
+    slug: row.slug as string,
+    name: row.name as string,
+    rarity: row.rarity as MagicItemRarity,
+    description: (row.description as string) ?? "",
   };
-
-  if (slug === "potion-of-healing") {
-    const v = pick(HEALING_POTIONS);
-    if (!v) return null;
-    return { index: v.name.toLowerCase().replace(/\s+/g, "-"), name: v.name, rarity: v.rarity, description: v.desc };
-  }
-
-  if (slug === "potion-of-giant-strength") {
-    const v = pick(GIANT_STRENGTH_POTIONS);
-    if (!v) return null;
-    return { index: v.name.toLowerCase().replace(/\s+/g, "-"), name: v.name, rarity: v.rarity, description: v.desc };
-  }
-
-  if (slug === "belt-of-giant-strength") {
-    const v = pick(BELT_GIANT_STRENGTH);
-    if (!v) return null;
-    return { index: v.name.toLowerCase().replace(/\s+/g, "-"), name: v.name, rarity: v.rarity, description: v.desc };
-  }
-
-  if (slug === "spell-scroll") {
-    const levels = RARITY_SPELL_LEVELS[targetRarity.toLowerCase()] ?? [0, 1];
-    const level = levels[Math.floor(Math.random() * levels.length)];
-    const pool = await fetchSpellsForLevel(level);
-    if (pool.length === 0) return null;
-    const spell = pool[Math.floor(Math.random() * pool.length)];
-    return {
-      index: `spell-scroll-${spell.slug}`,
-      name: `Spell Scroll: ${spell.name} (${level === 0 ? "Cantrip" : `Level ${level}`})`,
-      rarity: SCROLL_RARITY_BY_LEVEL[level] ?? targetRarity,
-      description: `A spell scroll bearing the spell ${spell.name}.`,
-    };
-  }
-
-  return null;
 }
 
-// Slugs that need variant expansion — they have rarity "varies" in Open5e
-const VARIANT_SLUGS = new Set([
-  "spell-scroll", "potion-of-healing", "potion-of-giant-strength", "belt-of-giant-strength",
-]);
+/** Admin-only (row-level security): the whole catalog, by name. */
+export async function fetchMagicItems(): Promise<MagicItem[]> {
+  const { data, error } = await supabase
+    .schema("hexmap").from("magic_items")
+    .select("*")
+    .order("name");
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(mapMagicItem);
+}
+
+/** Adds an item (no id) or updates one. Returns it as stored. */
+export async function saveMagicItem(item: {
+  id?: string;
+  name: string;
+  rarity: MagicItemRarity;
+  description: string;
+}): Promise<MagicItem> {
+  const data = await callAdminAction("magic_item_save", { ...item });
+  return mapMagicItem(data.item as Record<string, unknown>);
+}
+
+export async function deleteMagicItem(id: string): Promise<void> {
+  await callAdminAction("magic_item_delete", { id });
+}
+
+// --- Restock Execution ---
 
 const DEFAULT_PRICES: Record<string, string> = {
   common: "75 gp",
@@ -450,11 +313,17 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
+/**
+ * Fill the shop from the catalog. For each rarity in the restock settings, that
+ * many items are drawn at random from the catalog items of that rarity; then
+ * each enabled restock rule adds its dice roll of its item. An item already in
+ * stock has its quantity raised instead of getting a second row.
+ */
 export async function executeRestock(): Promise<{ added: number }> {
-  const [settings, rules, allItems, currentInventory] = await Promise.all([
+  const [settings, rules, catalog, currentInventory] = await Promise.all([
     fetchRestockSettings(),
     fetchRestockRules(),
-    fetchAllMagicItems(),
+    fetchMagicItems(),
     fetchShopInventory(),
   ]);
 
@@ -471,101 +340,66 @@ export async function executeRestock(): Promise<{ added: number }> {
     quantity: number;
     price: string;
   }[] = [];
-
-  const ruleIndexes = new Set(
-    rules.filter((r) => r.enabled).map((r) => r.itemIndex)
-  );
+  // New rows, by item_index, so a second draw of the same new item adds to it.
+  const insertsByIndex = new Map<string, (typeof inserts)[number]>();
 
   // Track quantity bumps so we issue one update per existing row
   const bumps = new Map<string, number>(); // id -> delta
 
+  const stock = (
+    index: string,
+    name: string,
+    rarity: string,
+    description: string,
+    qty: number,
+    price: string
+  ) => {
+    const existing = existingByIndex.get(index);
+    if (existing) {
+      bumps.set(existing.id, (bumps.get(existing.id) ?? 0) + qty);
+      return;
+    }
+    const pending = insertsByIndex.get(index);
+    if (pending) {
+      pending.quantity += qty;
+      return;
+    }
+    const row = { item_index: index, item_name: name, rarity, description, quantity: qty, price };
+    inserts.push(row);
+    insertsByIndex.set(index, row);
+  };
+
+  // Items with a rule are stocked by the rule, not the random draw.
+  const ruleIndexes = new Set(
+    rules.filter((r) => r.enabled).map((r) => r.itemIndex)
+  );
+
   for (const setting of settings) {
     if (setting.count <= 0) continue;
-    const pool = await fetchItemsByRarity(setting.rarity);
-    const filtered = pool.filter((i) => !ruleIndexes.has(i.index));
-
-    const variantCount = Math.max(1, Math.floor(setting.count / 10));
-    const expandedVariants: MagicItemDetail[] = [];
-    for (const slug of VARIANT_SLUGS) {
-      for (let i = 0; i < variantCount; i++) {
-        const expanded = await expandVariant(slug, setting.rarity);
-        if (expanded) expandedVariants.push(expanded);
-      }
-    }
-
-    const combined = shuffle([...filtered, ...expandedVariants]);
-    const picked = combined.slice(0, setting.count);
-
-    for (const item of picked) {
-      const existing = existingByIndex.get(item.index);
-      if (existing) {
-        bumps.set(existing.id, (bumps.get(existing.id) ?? 0) + 1);
-        existing.quantity += 1;
-      } else {
-        inserts.push({
-          item_index: item.index,
-          item_name: item.name,
-          rarity: item.rarity,
-          description: item.description,
-          quantity: 1,
-          price: defaultPrice(item.rarity),
-        });
-      }
+    const pool = catalog.filter(
+      (i) => i.rarity.toLowerCase() === setting.rarity.toLowerCase() && !ruleIndexes.has(i.slug)
+    );
+    for (const item of shuffle(pool).slice(0, setting.count)) {
+      stock(item.slug, item.name, item.rarity, item.description, 1, defaultPrice(item.rarity));
     }
   }
 
+  const catalogBySlug = new Map(catalog.map((i) => [i.slug, i]));
   for (const rule of rules) {
     if (!rule.enabled) continue;
     const qty = rollDice(rule.dice);
     if (qty <= 0) continue;
-
-    if (VARIANT_SLUGS.has(rule.itemIndex)) {
-      for (let i = 0; i < qty; i++) {
-        const expanded = await expandVariant(rule.itemIndex, rule.rarity);
-        if (!expanded) continue;
-        const existing = existingByIndex.get(expanded.index);
-        if (existing) {
-          bumps.set(existing.id, (bumps.get(existing.id) ?? 0) + 1);
-          existing.quantity += 1;
-        } else {
-          const placeholder: ShopItem = {
-            id: crypto.randomUUID(),
-            itemIndex: expanded.index,
-            itemName: expanded.name,
-            rarity: expanded.rarity,
-            description: expanded.description,
-            quantity: 1,
-            price: rule.price || defaultPrice(expanded.rarity),
-          };
-          existingByIndex.set(expanded.index, placeholder);
-          inserts.push({
-            item_index: expanded.index,
-            item_name: expanded.name,
-            rarity: expanded.rarity,
-            description: expanded.description,
-            quantity: 1,
-            price: rule.price || defaultPrice(expanded.rarity),
-          });
-        }
-      }
-    } else {
-      const detail = allItems.find((i) => i.index === rule.itemIndex);
-      const itemDesc = detail?.description ?? "";
-      const existing = existingByIndex.get(rule.itemIndex);
-      if (existing) {
-        bumps.set(existing.id, (bumps.get(existing.id) ?? 0) + qty);
-        existing.quantity += qty;
-      } else {
-        inserts.push({
-          item_index: rule.itemIndex,
-          item_name: rule.itemName,
-          rarity: rule.rarity,
-          description: itemDesc,
-          quantity: qty,
-          price: rule.price || defaultPrice(rule.rarity),
-        });
-      }
-    }
+    // A rule written before the catalog existed may name an item that is not in
+    // it; it still stocks, just without a description.
+    const detail = catalogBySlug.get(rule.itemIndex);
+    stock(
+      rule.itemIndex,
+      rule.itemName,
+      rule.rarity,
+      detail?.description ?? "",
+      qty,
+      rule.price || defaultPrice(rule.rarity)
+    );
   }
 
   // Apply all writes via admin-action (one quantity-update per existing row,
@@ -688,10 +522,9 @@ export async function updateShopItemPrice(
 
 // --- Magic Item Search (for adding restock rules) ---
 
-export async function searchMagicItems(
-  query: string
-): Promise<MagicItemDetail[]> {
-  const all = await fetchAllMagicItems();
-  const q = query.toLowerCase();
+/** Catalog items whose name contains `query`, at most 20. */
+export async function searchMagicItems(query: string): Promise<MagicItem[]> {
+  const q = query.trim().toLowerCase();
+  const all = await fetchMagicItems();
   return all.filter((i) => i.name.toLowerCase().includes(q)).slice(0, 20);
 }

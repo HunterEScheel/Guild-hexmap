@@ -23,7 +23,8 @@ client; the schema and Edge Functions live in the `supabase/` folder of
 - **Migrations:** `hexmap_0001_init.sql`, `hexmap_0002_lockdown.sql`,
   `hexmap_0003_schema_catchup.sql`, `hexmap_0004_discord_message_id.sql`,
   `hexmap_0005_purchase_shop_item_buyer.sql`, `hexmap_0006_own_schema.sql`,
-  `hexmap_0007_rivers.sql`, `hexmap_0008_npcs.sql`, in that order.
+  `hexmap_0007_rivers.sql`, `hexmap_0008_npcs.sql`, `hexmap_0009_magic_items.sql`,
+  in that order.
 - **Edge Functions:** `admin-action`, `generate-quests`, `discord-quest-sync`,
   `discord-finding-post`, `npc-quest-report`. Their secrets are set on the shared
   project — whatever the Discord and quest-generation functions read. There is no
@@ -155,3 +156,28 @@ it are readable only by the account in `site_admins`).
 
 A saved NPC keeps its traits as rolled, category name included, so renaming or
 removing a category later doesn't change NPCs already saved.
+
+## Magic-item catalog
+
+The magic shop stocks from the admin's own catalog, `hexmap.magic_items`, not from
+Open5e (mundane weapons and armour still come from Open5e). In the Shop, the admin
+opens **Magic Item Catalog** to add an item (rarity, name, description), or to
+edit, delete and search the ones there. Writes go through `admin-action`'s
+`magic_item_save` and `magic_item_delete`; only the admin can read the table.
+
+**Restock Shop** draws, for each rarity in Restock Settings, that many catalog
+items of that rarity at random (fewer if the catalog has fewer), then adds each
+enabled restock rule's dice roll of its item. An item already in stock has its
+quantity raised rather than getting a second row. The restock-rule search
+searches the catalog.
+
+Each item's `slug` is its name lower-cased and hyphenated, and is what
+`shop_inventory.item_index` and `shop_restock_rules.item_index` hold. Those match
+the Open5e slugs already stored, so adding "Bag of Holding" to the catalog lines
+up with an existing Bag of Holding rule or stock row. A rule whose item is not in
+the catalog still stocks, without a description.
+
+The Open5e "varies" items (spell scrolls, healing potions, giant-strength potions
+and belts) used to be expanded into a variant of the right rarity at restock. The
+catalog has no such expansion: add each variant you want as its own item, e.g.
+"Potion of Greater Healing" as Uncommon.
