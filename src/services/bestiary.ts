@@ -9,8 +9,9 @@ import { supabase } from "../supabase";
  * monsters plus custom ones. Its schema lives in the jaeg.click repo
  * (hexmap_0010_bestiary_statblocks.sql). Everyone can read it.
  *
- * `terrains` lists the hex terrains a monster turns up in, or 'any'. A monster
- * with no terrains is never rolled randomly but can still be found by name.
+ * `terrains` lists the hex terrains a monster turns up in. A random encounter
+ * picks from monsters tagged with the hex's terrain and monsters with no
+ * terrain tags at all ('any' still counts as every terrain).
  */
 export interface BestiaryRow {
   index: string;
@@ -30,8 +31,9 @@ function bestiary() {
   return supabase.schema("hexmap").from("bestiary");
 }
 
+// Untagged monsters fit every hex; tagged ones only their own terrains.
 export function matchesTerrain(row: Pick<BestiaryRow, "terrains">, terrain: TerrainType): boolean {
-  return row.terrains.includes("any") || row.terrains.includes(terrain);
+  return row.terrains.length === 0 || row.terrains.includes(terrain) || row.terrains.includes("any");
 }
 
 export function toCreature(m: BestiaryRow): Creature {
@@ -90,7 +92,7 @@ export async function searchCreatures(query: string): Promise<CreatureSearchResu
 
 /**
  * The candidates for a random encounter: monsters above CR 0, within the
- * tier's CR cap, that turn up in the terrain.
+ * tier's CR cap, tagged with the hex's terrain or with no terrain tags.
  */
 export function encounterPool(rows: BestiaryRow[], terrain: TerrainType, tier: ChallengeTier): Creature[] {
   const maxCR = TIER_MAX_CR[tier];

@@ -194,10 +194,10 @@ monsters (`hexmap_0010_bestiary_statblocks.sql` and
 only the admin writes, from the tablet, and RLS enforces that.
 
 **Random Encounter** on a hex with a challenge tier pools the monsters above CR 0,
-up to the tier's CR cap (`TIER_MAX_CR`), whose `terrains` include the hex's terrain
-or `any`, then composes 1–3 types and 2–10 creatures inside the tier's XP range
-(`composeEncounter` in `src/data/bestiary.ts`). A monster with no terrains is never
-rolled but can still be added to initiative by name. SRD environments map to hex
-terrains as: grassland → plains; mountain, hills → mountain; arctic → snow; ocean,
-lake, coast → water; badlands → desert. Monsters found only in cities, dungeons or
-other planes have no terrain.
+up to the tier's CR cap (`TIER_MAX_CR`), that are tagged with the hex's terrain or
+have no terrain tags at all (`any` also counts as every terrain), then composes 1–3
+types and 2–10 creatures inside the tier's XP range (`composeEncounter` in
+`src/data/bestiary.ts`). SRD environments map to hex terrains as: grassland →
+plains; mountain, hills → mountain; arctic → snow; ocean, lake, coast → water;
+badlands → desert. Monsters found only in cities, dungeons or other planes have no
+terrain, so they can turn up in any hex.

@@ -38,16 +38,14 @@ describe('encounterPool', () => {
     m('Dragon', 17, 18000, ['forest']),
   ];
 
-  it('keeps monsters of the terrain or any terrain, within the tier cap and above CR 0', () => {
-    expect(encounterPool(all, 'forest', 1).map((c) => c.name)).toEqual(['Wolf', 'Owlbear', 'Wanderer']);
-    expect(encounterPool(all, 'desert', 1).map((c) => c.name)).toEqual(['Wanderer']);
+  it('keeps monsters tagged with the terrain or untagged, within the tier cap and above CR 0', () => {
+    expect(encounterPool(all, 'forest', 1).map((c) => c.name)).toEqual(['Wolf', 'Owlbear', 'Wanderer', 'Hermit']);
+    expect(encounterPool(all, 'desert', 1).map((c) => c.name)).toEqual(['Wanderer', 'Hermit']);
     expect(encounterPool(all, 'forest', 4).map((c) => c.name)).toContain('Dragon');
   });
 
-  it('never rolls a monster with no terrains', () => {
-    for (const t of ['forest', 'plains', 'desert', 'swamp'] as const) {
-      expect(encounterPool(all, t, 4).map((c) => c.name)).not.toContain('Hermit');
-    }
+  it('leaves out monsters tagged only with other terrains', () => {
+    expect(encounterPool(all, 'swamp', 4).map((c) => c.name)).toEqual(['Wanderer', 'Hermit']);
   });
 
   it('uses XP as combat points and derives the tier from CR', () => {
@@ -68,6 +66,8 @@ describe('generateEncounter', () => {
   it('has no CR cap at tier 4 and returns null when nothing fits', async () => {
     rows = [m('Wolf', 0.25, 50, ['forest'])];
     expect(await generateEncounter('desert', 4)).toBeNull();
+    rows = [m('Hermit', 2, 450, [])];
+    expect(await generateEncounter('desert', 4)).not.toBeNull();
     expect(calls.some(([c]) => c === 'lte')).toBe(false);
   });
 });
