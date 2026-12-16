@@ -3,7 +3,7 @@ import { TERRAIN_COLORS, TERRAIN_LABELS } from "../utils/colors";
 import { QuestCard } from "./QuestCard";
 import { TIER_LABELS, TIER_XP_RANGE, formatCr } from "../data/bestiary";
 import type { GeneratedEncounter } from "../data/bestiary";
-import { generateEncounter } from "../services/dnd5e";
+import { generateEncounter } from "../services/bestiary";
 import { setHexLandmarkName } from "../hooks/useFirebase";
 import type { ChallengeTier, HexData, Quest } from "../types";
 

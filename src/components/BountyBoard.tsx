@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-
-const OPEN5E_BASE = "https://api.open5e.com/v2";
+import { fetchBestiary } from "../services/bestiary";
 
 interface BountyRow {
     name: string;
@@ -29,42 +28,23 @@ function formatBounty(xp: number): { text: string; copper: number } {
     return { text, copper };
 }
 
-interface Open5eV2Creature {
-    key: string;
-    name: string;
-    size: { key: string; name: string };
-    type: { key: string; name: string };
-    experience_points: number;
-}
-
 let bountyCache: BountyRow[] | null = null;
 
+// Bounties for every bestiary monster. Undead are left out (they are
+// quest-only), and so are humanoids.
 async function fetchAllBountyCreatures(): Promise<BountyRow[]> {
     if (bountyCache) return bountyCache;
 
-    const monsters: Open5eV2Creature[] = [];
-    let url: string | null = `${OPEN5E_BASE}/creatures/?format=json&limit=100` + `&document__key=srd-2024` + `&fields=key,name,size,type,experience_points`;
-
-    while (url) {
-        const res = await fetch(url);
-        const data = (await res.json()) as {
-            next: string | null;
-            results: Open5eV2Creature[];
-        };
-        monsters.push(...data.results);
-        url = data.next;
-    }
-
-    // Exclude undead (consolidated into quest-only)
-    // Deduplicate by name (different source documents list the same creature)
+    const monsters = await fetchBestiary();
     const seen = new Set<string>();
     const rows: BountyRow[] = [];
     for (const m of monsters) {
-        if (m.type.key === "undead" || m.type.key === "humanoid") continue;
+        const type = m.type.toLowerCase();
+        if (type === "undead" || type === "humanoid") continue;
         if (seen.has(m.name)) continue;
         seen.add(m.name);
-        const { text, copper } = formatBounty(m.experience_points);
-        rows.push({ name: m.name, size: m.size.name, bounty: text, copperValue: copper });
+        const { text, copper } = formatBounty(m.xp);
+        rows.push({ name: m.name, size: m.size, bounty: text, copperValue: copper });
     }
 
     rows.sort((a, b) => a.name.localeCompare(b.name));

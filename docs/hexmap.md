@@ -181,3 +181,23 @@ The Open5e "varies" items (spell scrolls, healing potions, giant-strength potion
 and belts) used to be expanded into a variant of the right rarity at restock. The
 catalog has no such expansion: add each variant you want as its own item, e.g.
 "Potion of Greater Healing" as Uncommon.
+
+## Bestiary and random encounters
+
+Random encounters, the initiative tracker's creature search and the bounty board
+read `hexmap.bestiary`, not Open5e (`src/services/bestiary.ts`). The same table
+holds the full statblocks shown and edited in the tablet app
+([HunterEScheel/fire-tablet-DnD](https://github.com/HunterEScheel/fire-tablet-DnD)),
+so a monster added there turns up here. It is seeded with the 325 SRD 5.1
+monsters (`hexmap_0010_bestiary_statblocks.sql` and
+`hexmap_0011_bestiary_srd_seed.sql` in the jaeg.click repo). Everyone can read it;
+only the admin writes, from the tablet, and RLS enforces that.
+
+**Random Encounter** on a hex with a challenge tier pools the monsters above CR 0,
+up to the tier's CR cap (`TIER_MAX_CR`), whose `terrains` include the hex's terrain
+or `any`, then composes 1–3 types and 2–10 creatures inside the tier's XP range
+(`composeEncounter` in `src/data/bestiary.ts`). A monster with no terrains is never
+rolled but can still be added to initiative by name. SRD environments map to hex
+terrains as: grassland → plains; mountain, hills → mountain; arctic → snow; ocean,
+lake, coast → water; badlands → desert. Monsters found only in cities, dungeons or
+other planes have no terrain.

@@ -6,8 +6,8 @@ import {
   updateInitiativeHp,
 } from "../hooks/useFirebase";
 import { formatCr } from "../data/bestiary";
-import { searchCreatures } from "../services/dnd5e";
-import type { CreatureSearchResult } from "../services/dnd5e";
+import { searchCreatures } from "../services/bestiary";
+import type { CreatureSearchResult } from "../services/bestiary";
 import type { Character, InitiativeEntry } from "../types";
 
 interface InitiativeTrackerProps {
@@ -44,7 +44,7 @@ export function InitiativeTracker({
   const [creatureCount, setCreatureCount] = useState("1");
   const [addingCreature, setAddingCreature] = useState(false);
 
-  // Open5e search state
+  // Bestiary search state
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<CreatureSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
