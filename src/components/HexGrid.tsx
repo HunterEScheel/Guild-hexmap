@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { HexTile } from "./HexTile";
 import { TerrainPatterns } from "./TerrainPatterns";
+import { ObjectiveMark } from "./ObjectiveMark";
 import { LandmarkIcon } from "./LandmarkIcon";
 import { useGridSize } from "../hooks/useGridSize";
 import {
@@ -10,10 +11,14 @@ import {
   canonicalEdge,
   edgeEndpoints,
   edgeKey,
+  hexesWithin,
+  outlineEdges,
+  type Hex,
   type HexEdge,
   type HexSide,
 } from "../utils/hexMath";
 import { QUEST_LEVEL_COLORS, RIVER_BANK_COLOR, RIVER_COLOR } from "../utils/colors";
+import { revealedObjective, searchCenter } from "../utils/searchArea";
 import type { HexData, Quest } from "../types";
 
 interface HexGridProps {
@@ -23,6 +28,8 @@ interface HexGridProps {
   onHexSelect: (col: number, row: number) => void;
   isErasing?: boolean;
   rivers?: Map<string, HexEdge>;
+  /** Admin-only: where the hidden objectives really are, by quest id. */
+  objectives?: Map<string, Hex>;
   /** When set, every tile border is clickable and clicking one calls this. */
   onEdgeClick?: (edge: HexEdge) => void;
 }
@@ -48,6 +55,7 @@ export function HexGrid({
   onHexSelect,
   isErasing = false,
   rivers,
+  objectives,
   onEdgeClick,
 }: HexGridProps) {
   const grid = useGridSize(hexes);
@@ -448,6 +456,40 @@ export function HexGrid({
     });
   }
 
+  // Search areas: the whole area until the objective is revealed, then just the
+  // objective. The admin also sees where an unrevealed one is.
+  const searchAreas: React.ReactNode[] = [];
+  const objectiveMarks: React.ReactNode[] = [];
+  for (const quest of activeQuests) {
+    if (quest.searchRadius == null) continue;
+    const found = revealedObjective(quest);
+    if (found) {
+      objectiveMarks.push(<ObjectiveMark key={`obj-${quest.id}`} hex={found} />);
+      continue;
+    }
+    const color = QUEST_LEVEL_COLORS[quest.level];
+    const cells = hexesWithin(searchCenter(quest), quest.searchRadius);
+    searchAreas.push(
+      <g key={`area-${quest.id}`} data-search-area={quest.id}>
+        <g fill={color} fillOpacity={0.18}>
+          {cells.map(({ col, row }) => (
+            <polygon key={`${col}_${row}`} points={hexPointsString(col, row)} />
+          ))}
+        </g>
+        <g stroke={color} strokeWidth={3} strokeLinecap="round">
+          {outlineEdges(cells).map((edge) => {
+            const [a, b] = edgeEndpoints(edge);
+            return <line key={edgeKey(edge)} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
+          })}
+        </g>
+      </g>
+    );
+    const secret = objectives?.get(quest.id);
+    if (secret) {
+      objectiveMarks.push(<ObjectiveMark key={`obj-${quest.id}`} hex={secret} secret />);
+    }
+  }
+
   return (
     <div ref={containerRef} style={{ width: "100%", height: "100%" }}>
       <svg
@@ -486,6 +528,7 @@ export function HexGrid({
         >
           {riverLines}
         </g>
+        <g pointerEvents="none">{searchAreas}</g>
         <g>{landmarks}</g>
         <g>{landmarkNames}</g>
         <g>{eraseHighlights}</g>
@@ -522,6 +565,7 @@ export function HexGrid({
             );
           })}
         </g>
+        <g pointerEvents="none">{objectiveMarks}</g>
         {/* Last, so the border targets sit above everything they need to catch. */}
         {edgeTargets.length > 0 && <g>{edgeTargets}</g>}
       </svg>

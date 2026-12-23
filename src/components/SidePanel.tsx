@@ -5,6 +5,8 @@ import { TIER_LABELS, TIER_XP_RANGE, formatCr } from "../data/bestiary";
 import type { GeneratedEncounter } from "../data/bestiary";
 import { generateEncounter } from "../services/dnd5e";
 import { setHexLandmarkName } from "../hooks/useFirebase";
+import type { Hex } from "../utils/hexMath";
+import { isSearchHex } from "../utils/searchArea";
 import type { ChallengeTier, HexData, Quest } from "../types";
 
 interface SidePanelProps {
@@ -19,6 +21,8 @@ interface SidePanelProps {
   onEditQuest: (quest: Quest) => void;
   onDeleteQuest: (questId: string) => void;
   onNpcCompleteQuest?: (quest: Quest) => Promise<void>;
+  objectives: Map<string, Hex>;
+  onSetQuestRevealed: (quest: Quest, revealed: boolean) => void;
   knownPlayers?: string[];
   onAddQuest: () => void;
   onRunEncounter?: (encounter: GeneratedEncounter) => void;
@@ -39,6 +43,8 @@ export function SidePanel({
   onEditQuest,
   onDeleteQuest,
   onNpcCompleteQuest,
+  objectives,
+  onSetQuestRevealed,
   knownPlayers,
   onAddQuest,
   onRunEncounter,
@@ -100,6 +106,35 @@ export function SidePanel({
   const hexQuests = showCompletedHexQuests
     ? allHexQuests
     : allHexQuests.filter((q) => q.status !== "completed");
+  // Quests posted elsewhere whose objective could be on this hex.
+  const searchQuests = selectedHex
+    ? quests.filter(
+        (q) =>
+          q.status !== "completed" &&
+          q.status !== "paid_out" &&
+          !allHexQuests.includes(q) &&
+          isSearchHex(q, selectedHex)
+      )
+    : [];
+
+  const renderQuest = (quest: Quest) => (
+    <QuestCard
+      key={quest.id}
+      quest={quest}
+      playerName={playerName}
+      isAdmin={isAdmin}
+      onJoin={onJoinQuest}
+      onLeave={onLeaveQuest}
+      onSetActive={onSetQuestActive}
+      onEdit={onEditQuest}
+      onDelete={onDeleteQuest}
+      onNpcComplete={isAdmin ? onNpcCompleteQuest : undefined}
+      objective={objectives.get(quest.id)}
+      onSetRevealed={onSetQuestRevealed}
+      knownPlayers={knownPlayers}
+      compact
+    />
+  );
 
   return (
     <div
@@ -339,22 +374,7 @@ export function SidePanel({
                   : "No active quests on this hex."}
               </p>
             ) : (
-              hexQuests.map((quest) => (
-                <QuestCard
-                  key={quest.id}
-                  quest={quest}
-                  playerName={playerName}
-                  isAdmin={isAdmin}
-                  onJoin={onJoinQuest}
-                  onLeave={onLeaveQuest}
-                  onSetActive={onSetQuestActive}
-                  onEdit={onEditQuest}
-                  onDelete={onDeleteQuest}
-                  onNpcComplete={isAdmin ? onNpcCompleteQuest : undefined}
-                  knownPlayers={knownPlayers}
-                  compact
-                />
-              ))
+              hexQuests.map(renderQuest)
             )}
 
             {completedHexQuestCount > 0 && (
@@ -378,6 +398,15 @@ export function SidePanel({
               </button>
             )}
           </div>
+
+          {searchQuests.length > 0 && (
+            <div style={{ marginTop: 20 }}>
+              <h3 style={{ margin: "0 0 10px", fontSize: 14, color: "#9ca3af" }}>
+                Search areas covering this hex ({searchQuests.length})
+              </h3>
+              {searchQuests.map(renderQuest)}
+            </div>
+          )}
         </>
       )}
     </div>

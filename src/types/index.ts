@@ -79,6 +79,15 @@ export interface Quest {
   hexRow: number;
   endHexCol: number | null;
   endHexRow: number | null;
+  /**
+   * How many hexes from the centre (end hex, or the quest's own) players must
+   * search for a hidden objective. Null for an ordinary quest. The hidden hex
+   * itself is never on the quest: see useQuestObjectives.
+   */
+  searchRadius: number | null;
+  /** The objective's hex, only once the admin has revealed it to the players. */
+  revealedCol: number | null;
+  revealedRow: number | null;
   players: string[];
   scheduledDate: string | null;
   completedAt: string | null;

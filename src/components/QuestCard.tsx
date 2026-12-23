@@ -2,6 +2,8 @@ import { useCallback, useState, type KeyboardEvent, type MouseEvent } from "reac
 import { QUEST_LEVEL_COLORS, QUEST_LEVEL_LABELS } from "../utils/colors";
 import { formatReward } from "../utils/reward";
 import { joinQuest, leaveQuest } from "../hooks/useFirebase";
+import { revealedObjective, searchAreaText } from "../utils/searchArea";
+import type { Hex } from "../utils/hexMath";
 import type { Quest } from "../types";
 
 interface QuestCardProps {
@@ -29,6 +31,13 @@ interface QuestCardProps {
    * when omitted, the NPC Complete button is hidden.
    */
   onNpcComplete?: (quest: Quest) => Promise<void>;
+  /** Admin-only. Where this quest's hidden objective really is. */
+  objective?: Hex;
+  /**
+   * Admin-only. Shows players the hidden objective, or hides it again. Offered
+   * on quests with a search area.
+   */
+  onSetRevealed?: (quest: Quest, revealed: boolean) => void;
   /**
    * Admin-only. Names offered when adding a player to the party. The admin
    * can still type any name.
@@ -89,6 +98,8 @@ export function QuestCard({
   onPayOut,
   onManageFoundItems,
   onNpcComplete,
+  objective,
+  onSetRevealed,
   knownPlayers = [],
   expandedExtras,
   defaultExpanded = false,
@@ -109,6 +120,9 @@ export function QuestCard({
     hasJoined && quest.status !== "in_progress" && !isClosed;
   // Compact-collapsed hides everything except title/level/status.
   const showBrief = !compact || expanded;
+
+  const searchText = searchAreaText(quest);
+  const revealed = revealedObjective(quest) != null;
 
   const toggle = useCallback(
     () => setExpanded((v) => !v),
@@ -174,6 +188,19 @@ export function QuestCard({
       )}
       {isAdmin && (
         <>
+          {onSetRevealed && quest.searchRadius != null && (
+            <button
+              className="qc-btn qc-btn--reveal"
+              onClick={() => onSetRevealed(quest, !revealed)}
+              title={
+                revealed
+                  ? "Stop showing players which hex the objective is in"
+                  : "Show players which hex the objective is in"
+              }
+            >
+              {revealed ? "Hide Location" : "Reveal Location"}
+            </button>
+          )}
           {onManageFoundItems && (
             <button
               className="qc-btn qc-btn--items"
@@ -255,6 +282,16 @@ export function QuestCard({
           <p className="qc-desc">{quest.description}</p>
           {quest.reward && (
             <p className="qc-reward">Reward: {formatReward(quest.reward)}</p>
+          )}
+          {searchText && (
+            <p className="qc-search">
+              {searchText}
+              {objective && !revealed && (
+                <span className="qc-search-secret">
+                  Hidden at ({objective.col}, {objective.row}). Only you see this.
+                </span>
+              )}
+            </p>
           )}
         </>
       )}

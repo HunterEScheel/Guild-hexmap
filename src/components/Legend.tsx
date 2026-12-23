@@ -169,6 +169,13 @@ export function Legend({ isMobile = false, sidePanelOpen = true }: LegendProps) 
             <span style={{ color: "#d1d5db", fontSize: 12 }}>River</span>
           </div>
 
+          <div style={{ marginBottom: 10, display: "flex", alignItems: "center", gap: 6 }}>
+            <svg width={12} height={12} viewBox="0 0 12 12" aria-hidden>
+              <rect x={1} y={1} width={10} height={10} fill="#e8e8f0" fillOpacity={0.18} stroke="#e8e8f0" strokeWidth={2} />
+            </svg>
+            <span style={{ color: "#d1d5db", fontSize: 12 }}>Quest search area</span>
+          </div>
+
           <div>
             <span style={{ color: "#9ca3af", fontSize: 11, display: "block", marginBottom: 4 }}>
               Quest Level

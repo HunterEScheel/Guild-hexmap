@@ -120,3 +120,46 @@ export function edgeEndpoints(edge: HexEdge): [{ x: number; y: number }, { x: nu
   const corners = hexCorners(x, y, HEX_SIZE);
   return [corners[edge.side], corners[edge.side + 1]];
 }
+
+export interface Hex {
+  col: number;
+  row: number;
+}
+
+/** Row in axial coordinates, where every neighbour is a fixed step away. */
+const axialRow = ({ col, row }: Hex) => row - (col - (col & 1)) / 2;
+
+/** Steps between two hexes. hexmap.hex_distance() in the database is the same sum. */
+export function hexDistance(a: Hex, b: Hex): number {
+  const dq = b.col - a.col;
+  const dr = axialRow(b) - axialRow(a);
+  return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr));
+}
+
+/** Every hex at most `radius` steps from `center`, the centre included. */
+export function hexesWithin(center: Hex, radius: number): Hex[] {
+  const out: Hex[] = [];
+  for (let col = center.col - radius; col <= center.col + radius; col++) {
+    // A column can't hold a hex more than `radius` rows away, plus the half-row
+    // odd columns are offset by.
+    for (let row = center.row - radius - 1; row <= center.row + radius + 1; row++) {
+      if (hexDistance(center, { col, row }) <= radius) out.push({ col, row });
+    }
+  }
+  return out;
+}
+
+/** The borders around the outside of a group of hexes. */
+export function outlineEdges(cells: Hex[]): HexEdge[] {
+  const inside = new Set(cells.map((c) => `${c.col}_${c.row}`));
+  const edges: HexEdge[] = [];
+  for (const { col, row } of cells) {
+    for (const side of [0, 1, 2, 3, 4, 5] as const) {
+      const across = hexAcross(col, row, side);
+      if (!inside.has(`${across.col}_${across.row}`)) {
+        edges.push(canonicalEdge(col, row, side));
+      }
+    }
+  }
+  return edges;
+}
