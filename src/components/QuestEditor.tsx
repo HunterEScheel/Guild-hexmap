@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { QUEST_LEVEL_LABELS, QUEST_LEVEL_COLORS } from "../utils/colors";
-import type { Quest, QuestLevel, QuestStatus } from "../types";
+import { hexDistance, hexesWithin, type Hex } from "../utils/hexMath";
+import { MAX_SEARCH_RADIUS, searchCenter } from "../utils/searchArea";
+import type { HexData, Quest, QuestLevel, QuestStatus } from "../types";
+import { ObjectivePicker } from "./ObjectivePicker";
 
 const QUEST_LEVELS: QuestLevel[] = [
   "explore",
@@ -25,7 +28,14 @@ interface QuestEditorProps {
   quest?: Quest;
   hexCol: number;
   hexRow: number;
-  onSave: (quest: Omit<Quest, "id">) => void;
+  hexes: Map<string, HexData>;
+  /** Where the quest's hidden objective is now, if it has one. */
+  objective?: Hex;
+  /**
+   * `objectiveHex` is the secret hex, for a quest with a searchRadius. Null
+   * there means "unchanged".
+   */
+  onSave: (quest: Omit<Quest, "id">, objectiveHex: Hex | null) => void;
   onCancel: () => void;
 }
 
@@ -33,6 +43,8 @@ export function QuestEditor({
   quest,
   hexCol,
   hexRow,
+  hexes,
+  objective,
   onSave,
   onCancel,
 }: QuestEditorProps) {
@@ -50,9 +62,31 @@ export function QuestEditor({
     quest?.endHexRow != null ? String(quest.endHexRow) : ""
   );
 
+  const [hidden, setHidden] = useState(quest?.searchRadius != null);
+  const [radius, setRadius] = useState(quest?.searchRadius ?? 2);
+  const [picked, setPicked] = useState<Hex | null>(objective ?? null);
+
+  const hasEnd = endCol.trim() !== "" && endRow.trim() !== "";
+  const center = searchCenter({
+    hexCol,
+    hexRow,
+    endHexCol: hasEnd ? Number(endCol) : null,
+    endHexRow: hasEnd ? Number(endRow) : null,
+  });
+  // Moving the centre or shrinking the radius can leave the pick outside. It is
+  // kept, so growing the area again brings it back, but it can't be saved.
+  const pickedInside = picked != null && hexDistance(center, picked) <= radius;
+  // The stored hex couldn't be loaded: saving without a pick leaves it as it is.
+  const keepsStored = picked == null && quest?.searchRadius != null;
+  const canSave = title.trim() !== "" && (!hidden || pickedInside || keepsStored);
+
+  const pickAtRandom = () => {
+    const cells = hexesWithin(center, radius);
+    setPicked(cells[Math.floor(Math.random() * cells.length)]);
+  };
+
   const handleSave = () => {
-    if (!title.trim()) return;
-    const hasEnd = endCol.trim() !== "" && endRow.trim() !== "";
+    if (!canSave) return;
     onSave({
       title: title.trim(),
       description: description.trim(),
@@ -63,11 +97,14 @@ export function QuestEditor({
       hexRow,
       endHexCol: hasEnd ? Number(endCol) : null,
       endHexRow: hasEnd ? Number(endRow) : null,
+      searchRadius: hidden ? radius : null,
+      revealedCol: quest?.revealedCol ?? null,
+      revealedRow: quest?.revealedRow ?? null,
       players: quest?.players ?? [],
       scheduledDate: quest?.scheduledDate ?? null,
       completedAt: quest?.completedAt ?? null,
       foundItems: quest?.foundItems ?? [],
-    });
+    }, hidden ? picked : null);
   };
 
   const selectStyle = {
@@ -249,6 +286,68 @@ export function QuestEditor({
               />
             </div>
           </div>
+
+          <div>
+            <label
+              style={{ color: "#e8e8f0", fontSize: 13, display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}
+            >
+              <input
+                type="checkbox"
+                checked={hidden}
+                onChange={(e) => setHidden(e.target.checked)}
+              />
+              Hide the objective in a search area
+            </label>
+            {hidden && (
+              <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
+                <label
+                  style={{ color: "#9ca3af", fontSize: 12, display: "flex", alignItems: "center", gap: 10 }}
+                >
+                  Radius
+                  <input
+                    type="range"
+                    min={1}
+                    max={MAX_SEARCH_RADIUS}
+                    value={radius}
+                    onChange={(e) => setRadius(Number(e.target.value))}
+                    style={{ flex: 1 }}
+                  />
+                  <span style={{ color: "#e8e8f0", minWidth: 48, textAlign: "right" }}>
+                    {radius} {radius === 1 ? "hex" : "hexes"}
+                  </span>
+                </label>
+                <p style={{ color: "#9ca3af", fontSize: 12, margin: 0 }}>
+                  Players see: somewhere within {radius} {radius === 1 ? "hex" : "hexes"} of (
+                  {center.col}, {center.row}). Click the hex it is really in; only you see that.
+                </p>
+                <ObjectivePicker
+                  center={center}
+                  radius={radius}
+                  level={level}
+                  hexes={hexes}
+                  value={pickedInside ? picked : null}
+                  onChange={setPicked}
+                />
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <button type="button" className="qc-btn qc-btn--items" onClick={pickAtRandom}>
+                    Pick at random
+                  </button>
+                  <span
+                    aria-live="polite"
+                    style={{ fontSize: 12, color: pickedInside || keepsStored ? "#e8e8f0" : "#fbbf24" }}
+                  >
+                    {pickedInside
+                      ? `Hidden at (${picked.col}, ${picked.row})`
+                      : keepsStored
+                        ? "Couldn't load the hidden hex. Saving keeps it."
+                        : picked
+                          ? `(${picked.col}, ${picked.row}) is outside this area. Pick another hex.`
+                          : "No hex picked yet."}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         <div
@@ -275,16 +374,16 @@ export function QuestEditor({
           </button>
           <button
             onClick={handleSave}
-            disabled={!title.trim()}
+            disabled={!canSave}
             style={{
-              background: title.trim() ? "#4ade80" : "#2d2d4a",
-              color: title.trim() ? "#000" : "#6b7280",
+              background: canSave ? "#4ade80" : "#2d2d4a",
+              color: canSave ? "#000" : "#6b7280",
               border: "none",
               borderRadius: 6,
               padding: "8px 16px",
               fontSize: 13,
               fontWeight: 600,
-              cursor: title.trim() ? "pointer" : "default",
+              cursor: canSave ? "pointer" : "default",
             }}
           >
             {quest ? "Save Changes" : "Create Quest"}

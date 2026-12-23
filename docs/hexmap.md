@@ -24,7 +24,7 @@ client; the schema and Edge Functions live in the `supabase/` folder of
   `hexmap_0003_schema_catchup.sql`, `hexmap_0004_discord_message_id.sql`,
   `hexmap_0005_purchase_shop_item_buyer.sql`, `hexmap_0006_own_schema.sql`,
   `hexmap_0007_rivers.sql`, `hexmap_0008_npcs.sql`, `hexmap_0009_magic_items.sql`,
-  in that order.
+  `hexmap_0010_quest_search_areas.sql`, in that order.
 - **Edge Functions:** `admin-action`, `generate-quests`, `discord-quest-sync`,
   `discord-finding-post`, `npc-quest-report`. Their secrets are set on the shared
   project — whatever the Discord and quest-generation functions read. There is no
@@ -132,6 +132,28 @@ The admin draws them with the **River** button in the toolbar: while it is on, e
 border is a click target, and clicking one adds or removes a river through
 `admin-action`'s `set_river`. Rivers don't depend on terrain, so erasing a tile
 leaves the rivers around it in place.
+
+## Quests with a hidden objective
+
+In the quest editor, **Hide the objective in a search area** sets a radius of 1 to 8
+hexes and the hex the objective is really in (clicked, or picked at random). Players
+see the area shaded on the map and "Somewhere within 3 hexes of (4, 2)" on the quest.
+The area is centred on the quest's end hex if it has one, otherwise on its own hex.
+The admin also sees the real hex, marked with a dashed X. **Reveal Location** on the
+quest shows players the hex in place of the area, and **Hide Location** undoes that.
+
+The real hex is never on `hexmap.quests`: everyone can read that table, and Realtime
+sends it to every player. It is in `hexmap.quest_objectives`, which only the account in
+`site_admins` can read. **Never add `quest_objectives` to the `supabase_realtime`
+publication, and never copy it onto the quest** except through `reveal_quest_objective`,
+which fills `quests.revealed_col` and `revealed_row`. `useQuestObjectives` reads the
+table again whenever the quests change instead of subscribing to it.
+
+`admin-action` saves the hex, end hex, radius and objective together through
+`hexmap.set_quest_location`, which refuses an objective outside the area.
+
+Changing an ordinary quest into a hidden one doesn't erase what players already saw:
+if its end hex was the objective, move the end hex too.
 
 ## NPC generator
 

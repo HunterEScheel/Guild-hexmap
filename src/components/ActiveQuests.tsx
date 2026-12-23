@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { QuestCard } from "./QuestCard";
 import { QuestFindings } from "./QuestFindings";
 import { generateNpcQuestReport } from "../hooks/useFirebase";
+import type { Hex } from "../utils/hexMath";
 import type { HexData, Quest, QuestFinding } from "../types";
 
 interface ActiveQuestsProps {
@@ -18,6 +19,8 @@ interface ActiveQuestsProps {
   onPayOutQuest: (quest: Quest) => void;
   onManageFoundItems: (quest: Quest) => void;
   onSetPlayerName: () => void;
+  objectives: Map<string, Hex>;
+  onSetQuestRevealed: (quest: Quest, revealed: boolean) => void;
   knownPlayers?: string[];
 }
 
@@ -35,6 +38,8 @@ export function ActiveQuests({
   onPayOutQuest,
   onManageFoundItems,
   onSetPlayerName,
+  objectives,
+  onSetQuestRevealed,
   knownPlayers,
 }: ActiveQuestsProps) {
   const [showCompleted, setShowCompleted] = useState(false);
@@ -205,6 +210,8 @@ export function ActiveQuests({
             onSetActive={onSetQuestActive}
             onPayOut={onPayOutQuest}
             onManageFoundItems={onManageFoundItems}
+            objectives={objectives}
+            onSetRevealed={onSetQuestRevealed}
             knownPlayers={knownPlayers}
             accentColor="#facc15"
           />
@@ -220,6 +227,8 @@ export function ActiveQuests({
             onSetActive={onSetQuestActive}
             onPayOut={onPayOutQuest}
             onManageFoundItems={onManageFoundItems}
+            objectives={objectives}
+            onSetRevealed={onSetQuestRevealed}
             knownPlayers={knownPlayers}
             accentColor="#60a5fa"
           />
@@ -264,6 +273,8 @@ export function ActiveQuests({
             onSetActive={onSetQuestActive}
             onPayOut={onPayOutQuest}
             onManageFoundItems={onManageFoundItems}
+            objectives={objectives}
+            onSetRevealed={onSetQuestRevealed}
             knownPlayers={knownPlayers}
             accentColor="#4ade80"
             renderExpandedExtras={(quest) => (
@@ -298,6 +309,8 @@ function QuestSection({
   onManageFoundItems,
   accentColor,
   renderExpandedExtras,
+  objectives,
+  onSetRevealed,
   knownPlayers,
 }: {
   title: string;
@@ -313,6 +326,8 @@ function QuestSection({
   onManageFoundItems: (quest: Quest) => void;
   accentColor: string;
   renderExpandedExtras?: (quest: Quest) => React.ReactNode;
+  objectives: Map<string, Hex>;
+  onSetRevealed: (quest: Quest, revealed: boolean) => void;
   knownPlayers?: string[];
 }) {
   if (quests.length === 0) return null;
@@ -375,6 +390,8 @@ function QuestSection({
               onSetActive={onSetActive}
               onPayOut={onPayOut}
               onManageFoundItems={onManageFoundItems}
+              objective={objectives.get(quest.id)}
+              onSetRevealed={onSetRevealed}
               knownPlayers={knownPlayers}
               expandedExtras={
                 renderExpandedExtras ? renderExpandedExtras(quest) : undefined

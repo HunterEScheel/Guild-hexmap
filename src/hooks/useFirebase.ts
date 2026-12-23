@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../supabase";
 import type {
   ChallengeTier,
@@ -16,7 +16,7 @@ import type {
   GeneratedNpc,
   SavedNpc,
 } from "../types/index";
-import { edgeKey, type HexEdge } from "../utils/hexMath";
+import { edgeKey, type Hex, type HexEdge } from "../utils/hexMath";
 import { applyChange, liveTable } from "./liveTable";
 
 export function useHexData(): Map<string, HexData> {
@@ -140,6 +140,9 @@ function mapQuest(row: Record<string, unknown>): Quest {
     hexRow: row.hex_row as number,
     endHexCol: (row.end_hex_col as number) ?? null,
     endHexRow: (row.end_hex_row as number) ?? null,
+    searchRadius: (row.search_radius as number) ?? null,
+    revealedCol: (row.revealed_col as number) ?? null,
+    revealedRow: (row.revealed_row as number) ?? null,
     players: (row.players as string[]) ?? [],
     scheduledDate: (row.scheduled_date as string) ?? null,
     completedAt: (row.completed_at as string) ?? null,
@@ -148,6 +151,48 @@ function mapQuest(row: Record<string, unknown>): Quest {
       : [],
   };
 }
+
+/**
+ * Admin-only. Where each hidden objective really is, by quest id. Row-level
+ * security gives everyone else nothing, and the table is deliberately left out of
+ * Realtime, so this reads it again whenever `quests` changes instead of
+ * subscribing: every write to an objective also touches its quest.
+ */
+export function useQuestObjectives(
+  isAdmin: boolean,
+  quests: Quest[]
+): { objectives: Map<string, Hex>; refresh: () => void } {
+  const [objectives, setObjectives] = useState<Map<string, Hex>>(new Map());
+  const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let cancelled = false;
+    supabase
+      .schema("hexmap").from("quest_objectives")
+      .select("quest_id, hex_col, hex_row")
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          console.warn("Loading quest objectives failed:", error.message);
+          return;
+        }
+        setObjectives(
+          new Map(
+            data.map((r) => [r.quest_id as string, { col: r.hex_col as number, row: r.hex_row as number }])
+          )
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, quests, version]);
+
+  return { objectives: isAdmin ? objectives : NO_OBJECTIVES, refresh };
+}
+
+const NO_OBJECTIVES: Map<string, Hex> = new Map();
 
 /**
  * All hex writes go through the `admin-action` Edge Function. The browser
@@ -342,18 +387,48 @@ export async function deleteNpc(id: string): Promise<void> {
   await callAdminAction("delete_npc", { id });
 }
 
+/**
+ * An admin-action that predates search areas ignores them and saves an ordinary
+ * quest. Say so rather than letting the admin think the objective is hidden.
+ */
+function requireSearchAreaSaved(
+  requested: number | null | undefined,
+  result: Record<string, unknown>
+): void {
+  if (requested != null && result.searchArea !== true) {
+    throw new Error(
+      "only the search area. The rest of the quest was saved, but the deployed admin-action is out of date: update it from jaeg.click"
+    );
+  }
+}
+
+/** `objectiveHex` is the secret hex of a quest with a searchRadius. */
 export async function createQuest(
-  quest: Omit<Quest, "id">
+  quest: Omit<Quest, "id">,
+  objectiveHex: Hex | null = null
 ): Promise<void> {
-  await callAdminAction("create_quest", { ...quest });
+  const result = await callAdminAction("create_quest", { ...quest, objectiveHex });
+  requireSearchAreaSaved(quest.searchRadius, result);
   // No id to sync yet — Discord post happens on the first join.
 }
 
 export async function updateQuest(
   id: string,
-  updates: Partial<Quest>
+  updates: Partial<Quest>,
+  /** The secret hex. Null keeps the one already stored. */
+  objectiveHex: Hex | null = null
 ): Promise<void> {
-  await callAdminAction("update_quest", { id, ...updates });
+  const result = await callAdminAction("update_quest", { id, ...updates, objectiveHex });
+  syncQuestToDiscord(id);
+  requireSearchAreaSaved(updates.searchRadius, result);
+}
+
+/** Admin-only. Shows players a quest's hidden objective, or hides it again. */
+export async function setQuestObjectiveRevealed(
+  id: string,
+  revealed: boolean
+): Promise<void> {
+  await callAdminAction("reveal_quest_objective", { id, revealed });
   syncQuestToDiscord(id);
 }
 

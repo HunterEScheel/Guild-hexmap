@@ -24,6 +24,7 @@ import {
   useRivers,
   setRiver,
   useQuests,
+  useQuestObjectives,
   useInitiative,
   useQuestFindings,
   useCharacters,
@@ -39,6 +40,7 @@ import {
   setQuestActive,
   payOutQuest,
   setQuestFoundItems,
+  setQuestObjectiveRevealed,
   addInitiativeEntry,
   clearInitiativeTracker,
 } from "./hooks/useFirebase";
@@ -52,7 +54,7 @@ import type {
   Quest,
   TerrainType,
 } from "./types";
-import { edgeKey, type HexEdge } from "./utils/hexMath";
+import { edgeKey, type Hex, type HexEdge } from "./utils/hexMath";
 import "./index.css";
 
 type TopPage = "guild" | "about";
@@ -178,6 +180,7 @@ function App() {
 
   // Admin
   const { user, isAdmin, checking, signOut } = useAdminMode();
+  const { objectives, refresh: refreshObjectives } = useQuestObjectives(isAdmin, quests);
   const [showSignIn, setShowSignIn] = useState(false);
   const [selectedTerrain, setSelectedTerrain] = useState<TerrainType | null>(
     null
@@ -390,18 +393,30 @@ function App() {
   );
 
   const handleQuestSave = useCallback(
-    (questData: Omit<Quest, "id">) => {
+    (questData: Omit<Quest, "id">, objectiveHex: Hex | null) => {
       if (!isAdmin) return;
       const op = questEditor.quest
-        ? updateQuest(questEditor.quest.id, questData)
-        : createQuest(questData);
-      op.catch((err) => {
+        ? updateQuest(questEditor.quest.id, questData, objectiveHex)
+        : createQuest(questData, objectiveHex);
+      op.then(refreshObjectives).catch((err) => {
         console.error("quest save failed:", err);
         alert(`Admin write rejected: ${err.message}`);
       });
       setQuestEditor({ isOpen: false, hexCol: 0, hexRow: 0 });
     },
-    [isAdmin, questEditor.quest]
+    [isAdmin, questEditor.quest, refreshObjectives]
+  );
+
+  const handleSetQuestRevealed = useCallback(
+    (quest: Quest, revealed: boolean) => {
+      if (!isAdmin) return;
+      if (revealed && !confirm(`Show players where the objective of "${quest.title}" is?`)) return;
+      setQuestObjectiveRevealed(quest.id, revealed).catch((err) => {
+        console.error("setQuestObjectiveRevealed failed:", err);
+        alert(`Admin write rejected: ${err.message}`);
+      });
+    },
+    [isAdmin]
   );
 
   const handleOpenPayout = useCallback((quest: Quest) => {
@@ -663,6 +678,7 @@ function App() {
               onHexSelect={handleHexSelect}
               isErasing={isAdmin && selectedTerrain === "unknown"}
               rivers={rivers}
+              objectives={objectives}
               onEdgeClick={isAdmin && riverMode ? handleEdgeClick : undefined}
             />
             <Legend isMobile={isMobile} sidePanelOpen={sidePanelOpen} />
@@ -709,6 +725,8 @@ function App() {
             onEditQuest={handleEditQuest}
             onDeleteQuest={handleDeleteQuest}
             onNpcCompleteQuest={handleNpcCompleteQuest}
+            objectives={objectives}
+            onSetQuestRevealed={handleSetQuestRevealed}
             knownPlayers={isAdmin ? knownPlayers : undefined}
             onAddQuest={handleAddQuest}
             onRunEncounter={isAdmin ? handleRunEncounter : undefined}
@@ -733,6 +751,8 @@ function App() {
             onPayOutQuest={handleOpenPayout}
             onManageFoundItems={handleOpenFoundItems}
             onSetPlayerName={() => setShowNameModal(true)}
+            objectives={objectives}
+            onSetQuestRevealed={handleSetQuestRevealed}
             knownPlayers={isAdmin ? knownPlayers : undefined}
           />
         </div>
@@ -902,6 +922,8 @@ function App() {
           quest={questEditor.quest}
           hexCol={questEditor.hexCol}
           hexRow={questEditor.hexRow}
+          hexes={hexes}
+          objective={questEditor.quest && objectives.get(questEditor.quest.id)}
           onSave={handleQuestSave}
           onCancel={() =>
             setQuestEditor({ isOpen: false, hexCol: 0, hexRow: 0 })
