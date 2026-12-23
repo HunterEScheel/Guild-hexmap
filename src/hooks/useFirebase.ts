@@ -17,71 +17,38 @@ import type {
   SavedNpc,
 } from "../types/index";
 import { edgeKey, type HexEdge } from "../utils/hexMath";
+import { applyChange, liveTable } from "./liveTable";
 
 export function useHexData(): Map<string, HexData> {
   const [hexes, setHexes] = useState<Map<string, HexData>>(new Map());
 
   useEffect(() => {
-    // Initial fetch
-    supabase
-      .schema("hexmap").from("hexes")
-      .select("*")
-      .then(({ data }) => {
-        if (data) {
-          const map = new Map<string, HexData>();
-          for (const row of data) {
-            map.set(`${row.col}_${row.row}`, {
-              col: row.col,
-              row: row.row,
-              terrain: row.terrain as TerrainType,
-              challengeTier: (row.challenge_tier as ChallengeTier) ?? null,
-              landmark: (row.landmark as Landmark) ?? null,
-              landmarkName: (row.landmark_name as string) ?? null,
-            });
+    const toHex = (row: Record<string, unknown>): HexData => ({
+      col: row.col as number,
+      row: row.row as number,
+      terrain: row.terrain as TerrainType,
+      challengeTier: (row.challenge_tier as ChallengeTier) ?? null,
+      landmark: (row.landmark as Landmark) ?? null,
+      landmarkName: (row.landmark_name as string) ?? null,
+    });
+
+    return liveTable(
+      "hexes",
+      async () => {
+        const { data } = await supabase.schema("hexmap").from("hexes").select("*");
+        return data && (() => setHexes(new Map(data.map((row) => [`${row.col}_${row.row}`, toHex(row)]))));
+      },
+      (change) =>
+        setHexes((prev) => {
+          const next = new Map(prev);
+          if (change.eventType === "DELETE") {
+            next.delete(`${change.old.col}_${change.old.row}`);
+          } else {
+            next.set(`${change.new.col}_${change.new.row}`, toHex(change.new));
           }
-          setHexes(map);
-        }
-      });
-
-    // Real-time subscription
-    const channel = supabase
-      .channel("hexes-changes")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "hexmap", table: "hexes" },
-        (payload) => {
-          setHexes((prev) => {
-            const next = new Map(prev);
-            if (payload.eventType === "DELETE") {
-              const old = payload.old as { col: number; row: number };
-              next.delete(`${old.col}_${old.row}`);
-            } else {
-              const row = payload.new as {
-                col: number;
-                row: number;
-                terrain: string;
-                challenge_tier: number | null;
-                landmark: string | null;
-                landmark_name: string | null;
-              };
-              next.set(`${row.col}_${row.row}`, {
-                col: row.col,
-                row: row.row,
-                terrain: row.terrain as TerrainType,
-                challengeTier: (row.challenge_tier as ChallengeTier) ?? null,
-                landmark: (row.landmark as Landmark) ?? null,
-                landmarkName: (row.landmark_name as string) ?? null,
-              });
-            }
-            return next;
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+          return next;
+        }),
+    );
   }, []);
 
   return hexes;
@@ -95,52 +62,42 @@ export function useRivers(): Map<string, HexEdge> {
   const [rivers, setRivers] = useState<Map<string, HexEdge>>(new Map());
 
   useEffect(() => {
-    const toEdge = (row: { col: number; row: number; side: number }): HexEdge => ({
-      col: row.col,
-      row: row.row,
+    const toEdge = (row: Record<string, unknown>): HexEdge => ({
+      col: row.col as number,
+      row: row.row as number,
       side: row.side as HexEdge["side"],
     });
 
-    supabase
-      .schema("hexmap").from("rivers")
-      .select("col, row, side")
-      .then(({ data, error }) => {
-        if (error) {
-          console.warn("Loading rivers failed:", error.message);
-          return;
-        }
-        if (data) {
-          setRivers(new Map(data.map((r) => {
-            const edge = toEdge(r);
-            return [edgeKey(edge), edge];
-          })));
-        }
-      });
-
-    const channel = supabase
-      .channel("rivers-changes")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "hexmap", table: "rivers" },
-        (payload) => {
-          setRivers((prev) => {
-            const next = new Map(prev);
-            if (payload.eventType === "DELETE") {
-              const edge = toEdge(payload.old as { col: number; row: number; side: number });
-              next.delete(edgeKey(edge));
-            } else {
-              const edge = toEdge(payload.new as { col: number; row: number; side: number });
-              next.set(edgeKey(edge), edge);
-            }
-            return next;
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return liveTable(
+      "rivers",
+      async () => {
+        const { data, error } = await supabase.schema("hexmap").from("rivers").select("col, row, side");
+        if (error) console.warn("Loading rivers failed:", error.message);
+        return (
+          data &&
+          (() =>
+            setRivers(
+              new Map(
+                data.map((row) => {
+                  const edge = toEdge(row);
+                  return [edgeKey(edge), edge];
+                }),
+              ),
+            ))
+        );
+      },
+      (change) =>
+        setRivers((prev) => {
+          const next = new Map(prev);
+          if (change.eventType === "DELETE") {
+            next.delete(edgeKey(toEdge(change.old)));
+          } else {
+            const edge = toEdge(change.new);
+            next.set(edgeKey(edge), edge);
+          }
+          return next;
+        }),
+    );
   }, []);
 
   return rivers;
@@ -149,50 +106,24 @@ export function useRivers(): Map<string, HexEdge> {
 export function useQuests(): Quest[] {
   const [quests, setQuests] = useState<Quest[]>([]);
 
-  useEffect(() => {
-    // Initial fetch — order by completed_at DESC so the newest completions
-    // arrive first. Non-completed quests (completed_at is null) sort to
-    // the end and are re-grouped client-side by status.
-    supabase
-      .schema("hexmap").from("quests")
-      .select("*")
-      .order("completed_at", { ascending: false, nullsFirst: false })
-      .then(({ data }) => {
-        if (data) {
-          setQuests(data.map(mapQuest));
-        }
-      });
-
-    // Real-time subscription
-    const channel = supabase
-      .channel("quests-changes")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "hexmap", table: "quests" },
-        (payload) => {
-          setQuests((prev) => {
-            if (payload.eventType === "DELETE") {
-              const old = payload.old as { id: string };
-              return prev.filter((q) => q.id !== old.id);
-            }
-            if (payload.eventType === "INSERT") {
-              return [...prev, mapQuest(payload.new)];
-            }
-            // UPDATE
-            return prev.map((q) =>
-              q.id === (payload.new as { id: string }).id
-                ? mapQuest(payload.new)
-                : q
-            );
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
+  useEffect(
+    () =>
+      liveTable(
+        "quests",
+        async () => {
+          // Order by completed_at DESC so the newest completions arrive first.
+          // Non-completed quests (completed_at is null) sort to the end and are
+          // re-grouped client-side by status.
+          const { data } = await supabase
+            .schema("hexmap").from("quests")
+            .select("*")
+            .order("completed_at", { ascending: false, nullsFirst: false });
+          return data && (() => setQuests(data.map(mapQuest)));
+        },
+        (change) => setQuests((prev) => applyChange(prev, change, mapQuest)),
+      ),
+    [],
+  );
 
   return quests;
 }
@@ -571,45 +502,24 @@ function mapInitiativeEntry(row: Record<string, unknown>): InitiativeEntry {
 export function useInitiative(): InitiativeEntry[] {
   const [entries, setEntries] = useState<InitiativeEntry[]>([]);
 
-  useEffect(() => {
-    supabase
-      .schema("hexmap").from("initiative_tracker")
-      .select("*")
-      .order("initiative", { ascending: false })
-      .then(({ data }) => {
-        if (data) setEntries(data.map(mapInitiativeEntry));
-      });
-
-    const channel = supabase
-      .channel("initiative-changes")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "hexmap", table: "initiative_tracker" },
-        (payload) => {
-          setEntries((prev) => {
-            let next: InitiativeEntry[];
-            if (payload.eventType === "DELETE") {
-              const old = payload.old as { id: string };
-              next = prev.filter((e) => e.id !== old.id);
-            } else if (payload.eventType === "INSERT") {
-              next = [...prev, mapInitiativeEntry(payload.new)];
-            } else {
-              next = prev.map((e) =>
-                e.id === (payload.new as { id: string }).id
-                  ? mapInitiativeEntry(payload.new)
-                  : e
-              );
-            }
-            return next.sort((a, b) => b.initiative - a.initiative);
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
+  useEffect(
+    () =>
+      liveTable(
+        "initiative_tracker",
+        async () => {
+          const { data } = await supabase
+            .schema("hexmap").from("initiative_tracker")
+            .select("*")
+            .order("initiative", { ascending: false });
+          return data && (() => setEntries(data.map(mapInitiativeEntry)));
+        },
+        (change) =>
+          setEntries((prev) =>
+            applyChange(prev, change, mapInitiativeEntry).sort((a, b) => b.initiative - a.initiative),
+          ),
+      ),
+    [],
+  );
 
   return entries;
 }
@@ -665,46 +575,39 @@ export function useCharacters(): Map<string, Character> {
     new Map()
   );
 
-  useEffect(() => {
-    supabase
-      .schema("hexmap").from("characters")
-      .select("*")
-      .then(({ data }) => {
-        if (data) {
-          const map = new Map<string, Character>();
-          for (const row of data) {
-            const c = mapCharacter(row);
-            map.set(c.playerName, c);
-          }
-          setCharacters(map);
-        }
-      });
-
-    const channel = supabase
-      .channel("characters-changes")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "hexmap", table: "characters" },
-        (payload) => {
+  useEffect(
+    () =>
+      liveTable(
+        "characters",
+        async () => {
+          const { data } = await supabase.schema("hexmap").from("characters").select("*");
+          return (
+            data &&
+            (() =>
+              setCharacters(
+                new Map(
+                  data.map((row) => {
+                    const c = mapCharacter(row);
+                    return [c.playerName, c];
+                  }),
+                ),
+              ))
+          );
+        },
+        (change) =>
           setCharacters((prev) => {
             const next = new Map(prev);
-            if (payload.eventType === "DELETE") {
-              const old = payload.old as { player_name: string };
-              next.delete(old.player_name);
+            if (change.eventType === "DELETE") {
+              next.delete(change.old.player_name as string);
             } else {
-              const c = mapCharacter(payload.new);
+              const c = mapCharacter(change.new);
               next.set(c.playerName, c);
             }
             return next;
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
+          }),
+      ),
+    [],
+  );
 
   return characters;
 }
@@ -747,44 +650,21 @@ function mapQuestFinding(row: Record<string, unknown>): QuestFinding {
 export function useQuestFindings(): QuestFinding[] {
   const [findings, setFindings] = useState<QuestFinding[]>([]);
 
-  useEffect(() => {
-    supabase
-      .schema("hexmap").from("quest_findings")
-      .select("*")
-      .order("created_at", { ascending: true })
-      .then(({ data }) => {
-        if (data) setFindings(data.map(mapQuestFinding));
-      });
-
-    const channel = supabase
-      .channel("quest-findings-changes")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "hexmap", table: "quest_findings" },
-        (payload) => {
-          setFindings((prev) => {
-            if (payload.eventType === "DELETE") {
-              const old = payload.old as { id: string };
-              return prev.filter((f) => f.id !== old.id);
-            }
-            if (payload.eventType === "INSERT") {
-              return [...prev, mapQuestFinding(payload.new)];
-            }
-            // UPDATE
-            return prev.map((f) =>
-              f.id === (payload.new as { id: string }).id
-                ? mapQuestFinding(payload.new)
-                : f
-            );
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
+  useEffect(
+    () =>
+      liveTable(
+        "quest_findings",
+        async () => {
+          const { data } = await supabase
+            .schema("hexmap").from("quest_findings")
+            .select("*")
+            .order("created_at", { ascending: true });
+          return data && (() => setFindings(data.map(mapQuestFinding)));
+        },
+        (change) => setFindings((prev) => applyChange(prev, change, mapQuestFinding)),
+      ),
+    [],
+  );
 
   return findings;
 }
